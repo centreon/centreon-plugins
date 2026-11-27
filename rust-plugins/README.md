@@ -152,9 +152,15 @@ enable githooks (recommended):
 ./scripts/check.sh
 ```
 
-It runs what the `lint` and `build` jobs of
-`.github/workflows/generic-plugins.yml` enforce (`Cargo.lock` consistency,
-formatting, `clippy --all-targets -D warnings`, `cargo test --all-targets`).
+`scripts/check.sh` is the single definition of the checks: the `lint` and
+`build` jobs of `.github/workflows/generic-plugins.yml` and the git hook call
+it too. It runs every check by default (`Cargo.lock` consistency, formatting,
+`clippy --all-targets -D warnings`, `cargo test --all-targets`), or only the
+ones given as arguments:
+
+```bash
+./scripts/check.sh fmt clippy
+```
 
 ## No panic in production code
 
@@ -169,4 +175,5 @@ Test code is exempted by `clippy.toml`. When a call genuinely cannot fail,
 state why with `#[expect(clippy::expect_used, reason = "...")]`.
 
 With the repository's git hooks (`git config core.hooksPath .githooks`), the
-`Cargo.lock`, formatting and clippy checks also run on commit.
+`Cargo.lock`, formatting and clippy checks also run on commit, depending on the
+staged files.
