@@ -42,7 +42,7 @@ sub prefix_output_global {
 sub custom_duration_output {
     my ($self, %options) = @_;
 
-    if ($self->{result_values}->{status} =~ 'Open') {
+    if ($self->{result_values}->{status} eq 'open') {
         return sprintf(
             'start time: %s, duration: %s',
             $self->{result_values}->{start_time},
