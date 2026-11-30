@@ -76,7 +76,7 @@ sub set_counters {
             }
         };
         push @{$self->{maps_counters}->{resources}}, {
-            label => 'resource-findings-' . $severity, nlabel => 'findings.' . $severity . '.total.count',
+            label => 'resource-findings-' . $severity, nlabel => 'findings.' . $severity . '.count',
             set => {
                 key_values => [ { name => $severity }, { name => 'id' }, { name => 'name' }, { name => 'type' } ],
                 output_template => $severity . ': %s',
