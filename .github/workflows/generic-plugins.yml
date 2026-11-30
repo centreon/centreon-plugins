@@ -50,47 +50,28 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
-      - name: Install pinned toolchain with fmt and clippy
-        run: |
-          rustup toolchain install 1.100 --profile minimal --component rustfmt,clippy
-          rustup default 1.100
-        shell: bash
-
-      # Fail fast when Cargo.lock does not match Cargo.toml, before any longer step: every later
-      # cargo command would otherwise silently rewrite the lockfile and build something else than
-      # what is committed.
-      - name: Check Cargo.lock is up to date
+      # The checks are defined once, in rust-plugins/scripts/check.sh, shared with the pre-commit
+      # hook. The stable toolchain and its components are read from rust-plugins/rust-toolchain.toml,
+      # and the nightly used for the formatting only from rust-plugins/rustfmt-toolchain.txt.
+      - name: Install pinned toolchains
         run: |
           cd rust-plugins
-          if ! cargo metadata --locked --format-version 1 > /dev/null; then
-            echo "::error file=rust-plugins/Cargo.lock::Cargo.lock is out of date with Cargo.toml: run 'cargo update --workspace' in rust-plugins and commit Cargo.lock"
-            exit 1
-          fi
+          rustup set profile minimal
+          rustup toolchain install
+          rustup toolchain install "$(< rustfmt-toolchain.txt)" --component rustfmt
         shell: bash
 
-      # rustfmt.toml uses options that are only available on the nightly channel (comment_width,
-      # wrap_comments, imports_granularity, trailing_comma): a stable rustfmt ignores them with a
-      # warning. Only the formatting runs on nightly, pinned to a date so that the result does not
-      # change from one run to the next; the build, clippy and the tests stay on the pinned stable.
-      # The nightly is named in rust-plugins/rustfmt-toolchain.txt, shared with the pre-commit hook
-      # and rust-plugins/scripts/check.sh.
-      - name: Install pinned nightly rustfmt
-        run: |
-          NIGHTLY_TOOLCHAIN="$(< rust-plugins/rustfmt-toolchain.txt)"
-          echo "NIGHTLY_TOOLCHAIN=${NIGHTLY_TOOLCHAIN}" >> "${GITHUB_ENV}"
-          rustup toolchain install "${NIGHTLY_TOOLCHAIN}" --profile minimal --component rustfmt
+      # Fail fast when Cargo.lock does not match Cargo.toml, before any longer step.
+      - name: Check Cargo.lock is up to date
+        run: rust-plugins/scripts/check.sh lock
         shell: bash
 
       - name: Check formatting
-        run: |
-          cd rust-plugins
-          cargo "+${NIGHTLY_TOOLCHAIN}" fmt --check
+        run: rust-plugins/scripts/check.sh fmt
         shell: bash
 
       - name: Clippy
-        run: |
-          cd rust-plugins
-          cargo clippy --all-targets --release -- -D warnings
+        run: rust-plugins/scripts/check.sh clippy
         shell: bash
 
   build:
@@ -118,12 +99,8 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # --all-targets also builds the benches, which run once in test mode: criterion, a
-      # bench-only dev-dependency, is otherwise reported as an unused dependency.
       - name: Unit tests
-        run: |
-          cd rust-plugins
-          cargo test --all-targets
+        run: rust-plugins/scripts/check.sh test
         shell: bash
 
       # The binary is built once per architecture and packaged for every supported distribution,
