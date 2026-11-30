@@ -50,6 +50,8 @@ sub run {
     my $disco_stats;
     $disco_stats->{start_time} = time();
     my $vms = $options{custom}->request_api_get(endpoint => "vms", get_param => ["fields=*"]);
+    my $pool_names = $options{custom}->get_names_for_resource(resource => 'pools');
+    my $host_names = $options{custom}->get_names_for_resource(resource => 'hosts');
 
     $disco_stats->{results} = [];
     foreach my $vm (@{$vms}) {
@@ -69,6 +71,15 @@ sub run {
         $vm_disco->{type} = delete $vm->{type};
         # indicate the current power state of the vm (Running, Halted, etc...)
         $vm_disco->{power_state} = $vm->{power_state};
+
+        $vm_disco->{pool_uuid} = $vm->{'$pool'} // '';
+        $vm_disco->{pool_name} = $pool_names->{$vm_disco->{pool_uuid}} // '';
+        # $container is the parent object of the VM in XO
+        # a host or a pool: only keep it when it is a host.
+        my $container = $vm->{'$container'} // '';
+        $vm_disco->{host_uuid} = defined($host_names->{$container}) ? $container : '';
+        $vm_disco->{host_name} = $host_names->{$container} // '';
+
         # if the VM is Running and if the tools are available, the guest tool can provide informations
         $vm_disco->{os_name} = "";
         $vm_disco->{os_distro} = "";
