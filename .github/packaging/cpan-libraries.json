@@ -205,6 +205,21 @@
       }
     },
     {
+      "name": "KeePass::Reader",
+      "comment": "XML::LibXML::Simple is a runtime requirement missing from the CPAN metadata",
+      "rpm": {
+        "rpm_dependencies": "perl(XML::LibXML::Simple)",
+        "rpm_provides": "perl(KeePass::Reader)",
+        "revision": "4"
+      },
+      "deb": {
+        "use_dh_make_perl": "false",
+        "no-auto-depends": "true",
+        "deb_dependencies": "libcryptx-perl libcrypt-argon2-perl libxml-libxml-simple-perl",
+        "revision": "4"
+      }
+    },
+    {
       "name": "Libssh::Session",
       "rpm": {
         "rpm_dependencies": "libssh",
