@@ -207,7 +207,8 @@ sub get_session_id {
         my (@cookies) = $self->{http}->get_first_header(name => 'Set-Cookie');
         $cookie = '';
         foreach (@cookies) {
-            $cookie = $1 if (/(NETASQ_sslclient=.+?);/);
+            # SNS version < 5: NETASQ_sslclient, SNS version >= 5: SNS_sslclient
+            $cookie = $1 if (/((?:NETASQ|SNS)_sslclient=.+?);/);
         }
 
         if (!defined($cookie) || $cookie eq '') {
