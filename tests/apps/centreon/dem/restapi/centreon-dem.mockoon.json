@@ -193,6 +193,47 @@
           "callbacks": []
         },
         {
+          "uuid": "abcdef00-0000-0000-0000-000000000004",
+          "body": "{\"resources\":[{\"type\":\"journey\",\"id\":1234,\"name\":\"ABCDE\",\"metrics\":[{\"name\":\"total_hero_time\",\"values\":[]},{\"name\":\"total_speed_index\",\"values\":[]},{\"name\":\"total_net_request_ttfb\",\"values\":[]},{\"name\":\"avg_lh_performance_score\",\"values\":[]}]}]}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "user-journey-statistics no data",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "authorization",
+              "value": "",
+              "invert": true,
+              "operator": "null"
+            },
+            {
+              "target": "body",
+              "modifier": "$.resources[0].type",
+              "value": "journey",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "body",
+              "modifier": "$.resources[0].id",
+              "value": "1234",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
           "uuid": "3aa05ca7-7eea-4081-b248-e18334bf8b2f",
           "body": "{\"resources\":[{\"type\":\"journey\",\"id\":3666,\"name\":\"Basic user journey\",\"metrics\":[{\"name\":\"total_hero_time\",\"values\":[{\"timestamp\":1755868500,\"average\":38933.4},{\"timestamp\":1755868680,\"average\":34607.9},{\"timestamp\":1755868860,\"average\":39407.7},{\"timestamp\":1755869040,\"average\":38513.6},{\"timestamp\":1755869220,\"average\":36120.3},{\"timestamp\":1755869400,\"average\":42274.8},{\"timestamp\":1755869580,\"average\":42229.5},{\"timestamp\":1755869760,\"average\":34202.7},{\"timestamp\":1755869940,\"average\":36813.0},{\"timestamp\":1755870120,\"average\":36049.8},{\"timestamp\":1755870300,\"average\":53831.2},{\"timestamp\":1755870480,\"average\":34042.3},{\"timestamp\":1755870660,\"average\":39423.9},{\"timestamp\":1755870840,\"average\":37858.8},{\"timestamp\":1755871020,\"average\":37836.5},{\"timestamp\":1755871200,\"average\":36322.6},{\"timestamp\":1755871380,\"average\":42674.1},{\"timestamp\":1755871560,\"average\":39852.2},{\"timestamp\":1755871740,\"average\":31803.4},{\"timestamp\":1755871920,\"average\":44416.1},{\"timestamp\":1755872100,\"average\":35933.1}]},{\"name\":\"total_speed_index\",\"values\":[{\"timestamp\":1755868500,\"average\":13687.7},{\"timestamp\":1755868680,\"average\":11300.4},{\"timestamp\":1755868860,\"average\":16571.3},{\"timestamp\":1755869040,\"average\":19220.5},{\"timestamp\":1755869220,\"average\":16938.3},{\"timestamp\":1755869400,\"average\":19875.6},{\"timestamp\":1755869580,\"average\":14047.5},{\"timestamp\":1755869760,\"average\":12821.4},{\"timestamp\":1755869940,\"average\":11490.3},{\"timestamp\":1755870120,\"average\":16767.4},{\"timestamp\":1755870300,\"average\":30773.8},{\"timestamp\":1755870480,\"average\":13725.9},{\"timestamp\":1755870660,\"average\":10890.2},{\"timestamp\":1755870840,\"average\":17891.7},{\"timestamp\":1755871020,\"average\":17390.6},{\"timestamp\":1755871200,\"average\":14207.4},{\"timestamp\":1755871380,\"average\":17310.6},{\"timestamp\":1755871560,\"average\":20124.4},{\"timestamp\":1755871740,\"average\":12337.0},{\"timestamp\":1755871920,\"average\":18064.3},{\"timestamp\":1755872100,\"average\":13754.2}]},{\"name\":\"total_net_request_ttfb\",\"values\":[{\"timestamp\":1755868500,\"average\":25.007},{\"timestamp\":1755868680,\"average\":26.938},{\"timestamp\":1755868860,\"average\":2374.37},{\"timestamp\":1755869040,\"average\":2270.23},{\"timestamp\":1755869220,\"average\":28.352},{\"timestamp\":1755869400,\"average\":4159.98},{\"timestamp\":1755869580,\"average\":46.453},{\"timestamp\":1755869760,\"average\":83.631},{\"timestamp\":1755869940,\"average\":33.742},{\"timestamp\":1755870120,\"average\":2349.4},{\"timestamp\":1755870300,\"average\":16032.7},{\"timestamp\":1755870480,\"average\":90.23},{\"timestamp\":1755870660,\"average\":53.019},{\"timestamp\":1755870840,\"average\":1735.43},{\"timestamp\":1755871020,\"average\":1975.22},{\"timestamp\":1755871200,\"average\":76.923},{\"timestamp\":1755871380,\"average\":66.28},{\"timestamp\":1755871560,\"average\":2350.19},{\"timestamp\":1755871740,\"average\":43.881},{\"timestamp\":1755871920,\"average\":2495.67},{\"timestamp\":1755872100,\"average\":33.563}]},{\"name\":\"avg_lh_performance_score\",\"values\":[{\"timestamp\":1731871034,\"average\":73.6296},{\"timestamp\":1737932096,\"average\":76.85200043320032}]}]}]}",
           "latency": 0,

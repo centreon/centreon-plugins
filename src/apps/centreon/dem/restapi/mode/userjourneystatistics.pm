@@ -177,16 +177,19 @@ sub manage_selection {
 
     my $results = $options{custom}->get_data_export_api(data => $self->{resources_payload});
 
+    my $values = 0;
     foreach my $result (@{$results->{resources}}) {
-        $self->{metrics}->{$result->{id}}->{display} = $result->{type} . "_" . $result->{name};
-        $self->{metrics}->{$result->{id}}->{name} = $result->{name};
-        $self->{metrics}->{$result->{id}}->{type} = $result->{type};
+        my $key = $result->{type} . '_' . $result->{id};
+        $self->{metrics}->{$key}->{display} = $result->{type} . "_" . $result->{name};
+        $self->{metrics}->{$key}->{name} = $result->{name};
+        $self->{metrics}->{$key}->{type} = $result->{type};
         foreach my $metric (@{$result->{metrics}}) {
             my $timestamp = 0;
             foreach my $timeserie (@{$metric->{values}}) {
                 if ($timeserie->{timestamp} > $timestamp) {
-                    $self->{metrics}->{$result->{id}}->{$metric->{name}} = $timeserie->{average};
+                    $self->{metrics}->{$key}->{$metric->{name}} = $timeserie->{average};
                     $timestamp = $timeserie->{timestamp};
+                    $values++;
                 }
             }
         }
@@ -194,6 +197,8 @@ sub manage_selection {
 
     $self->{output}->option_exit(short_msg => "Couldn't get statistics for user journey id ".$self->{journey_id}." and site id ".$self->{site_id})
         if (scalar(keys %{$self->{metrics}}) <= 0);
+    $self->{output}->option_exit(short_msg => 'No data for user journey id ' . $self->{journey_id} . ' within the last ' . $self->{timeframe} . ' seconds')
+        if ($values == 0);
 }
 
 1;
