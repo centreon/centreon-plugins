@@ -114,10 +114,11 @@ sub new {
     bless $self, $class;
     
     $options{options}->add_options(arguments => {
-        "limit-results:s" => { name => 'limit_results', default => '10' },
-        "perspective:s"   => { name => 'perspective',   default => 'all', is_in => [ 'all', 'url', 'browser', 'country', 'city', 'os' ] },
-        "timeframe:s"     => { name => 'timeframe',     default => '1800' },
-        "site-id:s"       => { name => 'site_id',       not_empty => 1 }
+        "limit-results:s"      => { name => 'limit_results',      default => '10' },
+        "perspective:s"        => { name => 'perspective',        default => 'all', is_in => [ 'all', 'url', 'browser', 'country', 'city', 'os' ] },
+        "filter-perspective:s" => { name => 'filter_perspective' },
+        "timeframe:s"          => { name => 'timeframe',          default => '1800' },
+        "site-id:s"            => { name => 'site_id',            not_empty => 1 }
     });
    
     return $self;
@@ -129,6 +130,9 @@ sub check_options {
 
 
     $self->{$_} = $self->{option_results}->{$_} foreach qw/limit_results perspective site_id timeframe/;
+
+    $self->{output}->option_exit(short_msg => 'Option --filter-perspective cannot be used with --perspective=all.')
+        if (is_not_empty($self->{option_results}->{filter_perspective}) && $self->{perspective} eq 'all');
 }
 
 sub get_instance_name {
@@ -168,6 +172,12 @@ sub manage_selection {
             push @{$rum_payload->{metrics_filter}->{$metric->{name}}->{aggregations}}, $_;
         }
     }
+    if (is_not_empty($self->{option_results}->{filter_perspective})) {
+        $rum_payload->{dimensions_filter}->{$self->{perspective}} = {
+            condition => 'CONTAINS',
+            value     => [ $self->{option_results}->{filter_perspective} ]
+        };
+    }
 
     my $results = $options{custom}->get_data_export_api(data => $rum_payload, is_rum => 1);
 
@@ -183,8 +193,10 @@ sub manage_selection {
         }
     }
 
-    $self->{output}->option_exit(short_msg => "Couldn't get RUM metrics for site id: ".$self->{site_id})
-        if (scalar(keys %{$self->{rum}}) <= 0);
+    $self->{output}->option_exit(
+        short_msg => "Couldn't get RUM metrics for site id: " . $self->{site_id}
+            . (is_not_empty($self->{option_results}->{filter_perspective}) ? " with filter '" . $self->{option_results}->{filter_perspective} . "'" : '')
+    ) if (scalar(keys %{$self->{rum}}) <= 0);
     
 }
 
@@ -210,6 +222,11 @@ Set timeframe in seconds (default: 1800).
 
 Set the perspective in which the data will be applied.
 Can be: 'all', 'url', 'browser', 'country', 'city', 'os' (default: 'all').
+
+=item B<--filter-perspective>
+
+Only fetch the results whose perspective value contains this string, case-sensitive (example: C<--perspective=url --filter-perspective='/fr/'>).
+Cannot be used with C<--perspective=all>.
 
 =item B<--limit-results>
 
