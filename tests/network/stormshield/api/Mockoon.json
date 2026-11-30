@@ -60,6 +60,70 @@
           "default": true,
           "crudKey": "id",
           "callbacks": []
+        },
+        {
+          "uuid": "b69544b8-62b8-4f69-ba6a-d68758137cbf",
+          "body": "<nws msg=\"AUTH_SUCCESS\" value=\"ok\" cn=\"\" email=\"\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "SNS v5 cookie (uid=sns5-user)",
+          "headers": [
+            {
+              "key": "Set-Cookie",
+              "value": "SNS_sslclient=U05TK3Y1L2Nvb2tpZQ==; Path=/api/; Secure; HttpOnly; SameSite=Strict"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "uid=c25zNS11c2Vy(&|$)",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "acea6eed-05b2-4dcf-b85a-1a937fbfd17b",
+          "body": "<nws msg=\"AUTH_SUCCESS\" value=\"ok\" cn=\"\" email=\"\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Unknown cookie (uid=nocookie-usr)",
+          "headers": [
+            {
+              "key": "Set-Cookie",
+              "value": "OTHER_sslclient=abcdefg123; Path=/api/; Secure; HttpOnly; SameSite=Strict"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "uid=bm9jb29raWUtdXNy(&|$)",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
         }
       ],
       "responseMode": null
