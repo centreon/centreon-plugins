@@ -210,12 +210,11 @@ sub list_objects {
 
     if ( $has_cache_file == 0 || !defined($response) || (defined($freshness)) && ($freshness > $self->{reload_cache_time}) ) {
         $response = $self->get_configuration_api(endpoint => $endpoint);
+        $self->{cache_objects}->write(data => {
+            update_time => time(),
+            response => $response
+        });
     }
-
-    $self->{cache_objects}->write(data => {
-        update_time => time(),
-        response => $response
-    });
 
     return $response;
 }
