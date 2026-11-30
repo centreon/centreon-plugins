@@ -151,7 +151,7 @@ sub manage_selection {
         next if (!defined($self->{global}->{$severity}));
 
         my $selected = 0;
-        foreach my $resource (@{$finding->{Resources} // []}) {
+        foreach my $resource (@{$finding->{Resources}}) {
             my $type = $resource->{Type} // '';
             my $name = '';
             if (defined($resource->{Tags}) && defined($resource->{Tags}->{$self->{option_results}->{tag_key_name}})) {
