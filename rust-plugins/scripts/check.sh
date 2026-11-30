@@ -1,17 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Quality gate for rust-plugins: runs locally what the 'lint' and 'build' jobs
-# of .github/workflows/generic-plugins.yml enforce, to catch issues before
-# pushing instead of waiting for a CI round trip:
-#   - Cargo.lock consistent with Cargo.toml
-#   - formatting, on the same dated nightly as the CI (rustfmt.toml relies on
-#     nightly-only options)
-#   - clippy with warnings denied, on the stable toolchain of rust-toolchain.toml,
-#     including the no-panic lints declared under [lints.clippy] in Cargo.toml
-#   - unit tests, benches included
+# Quality gate of rust-plugins: the single definition of the checks run by the
+# pre-commit hook (.githooks/pre-commit.d/10_rust_checks.sh) and by the 'lint'
+# and 'build' jobs of .github/workflows/generic-plugins.yml, so that they cannot
+# drift apart. Run it before pushing to catch issues without a CI round trip.
 #
-# Usage: scripts/check.sh (from any directory)
+# Every check runs even when a previous one failed, so that a single run reports
+# every issue, and the script exits non-zero when any of them failed. A missing
+# toolchain is a failure here: only the pre-commit hook tolerates it.
+#
+# The cargo commands pass --locked, so that none of them silently rewrites
+# Cargo.lock to build something else than what is committed.
+
+usage() {
+  cat << 'EOF'
+Usage: scripts/check.sh [CHECK...]
+
+Runs the given checks of rust-plugins, in that order, from any directory.
+
+Checks:
+  lock    Cargo.lock is consistent with Cargo.toml
+  fmt     formatting, on the dated nightly of rustfmt-toolchain.txt
+  clippy  clippy with warnings denied, no-panic lints of Cargo.toml included
+  test    unit tests, benches included
+  all     every check above (default)
+EOF
+}
 
 # Run from the crate root, wherever the script is called from
 SCRIPT_DIR="${BASH_SOURCE[0]%/*}"
@@ -20,34 +35,103 @@ if [[ "${SCRIPT_DIR}" == "${BASH_SOURCE[0]}" ]]; then
 fi
 cd "${SCRIPT_DIR}/.."
 
-# Same dated nightly as the 'lint' job of .github/workflows/generic-plugins.yml
-# and .githooks/pre-commit.d/11_rust_fmt.sh
-NIGHTLY_TOOLCHAIN="$(< rustfmt-toolchain.txt)"
+ALL_CHECKS=(lock fmt clippy test)
 
 step() {
   echo "==> $*"
 }
 
-step "Cargo.lock consistency"
-if ! cargo metadata --locked --format-version 1 > /dev/null; then
-  echo "FAILED: Cargo.lock is out of date: run 'cargo update --workspace' and commit Cargo.lock"
-  exit 1
-fi
+# Report a failure, as an error annotation of the run in GitHub Actions.
+# Usage: fail [--file=<path from the repository root>] <message>
+fail() {
+  local file=''
+  if [[ "${1}" == --file=* ]]; then
+    file="${1#--file=}"
+    shift
+  fi
+  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    echo "::error${file:+ file=${file}}::$*"
+  else
+    echo "FAILED: $*"
+  fi
+}
 
-step "cargo +${NIGHTLY_TOOLCHAIN} fmt --check"
-if ! rustup run "${NIGHTLY_TOOLCHAIN}" rustfmt --version > /dev/null 2>&1; then
-  echo "FAILED: rustfmt for ${NIGHTLY_TOOLCHAIN} is missing"
-  echo "Install: rustup toolchain install ${NIGHTLY_TOOLCHAIN} --profile minimal --component rustfmt"
-  exit 1
-fi
-cargo "+${NIGHTLY_TOOLCHAIN}" fmt --check
+check_lock() {
+  step "Cargo.lock consistency: cargo metadata --locked"
+  if ! cargo metadata --locked --format-version 1 > /dev/null; then
+    fail --file=rust-plugins/Cargo.lock \
+      "Cargo.lock is out of date with Cargo.toml: run 'cargo update --workspace' in rust-plugins and commit Cargo.lock"
+    return 1
+  fi
+}
 
-step "cargo clippy --all-targets --release -- -D warnings"
-cargo clippy --all-targets --release --quiet -- -D warnings
+# rustfmt.toml uses options that are only available on the nightly channel
+# (comment_width, wrap_comments, imports_granularity, trailing_comma), which a
+# stable rustfmt ignores. Only the formatting runs on nightly, pinned to a date
+# so that the result does not change from one run to the next.
+check_fmt() {
+  local nightly
+  nightly="$(< rustfmt-toolchain.txt)"
+  step "Formatting: cargo +${nightly} fmt --check"
+  if ! rustup run "${nightly}" rustfmt --version > /dev/null 2>&1; then
+    fail "rustfmt for ${nightly} is missing: rustup toolchain install ${nightly} --profile minimal --component rustfmt"
+    return 1
+  fi
+  if ! cargo "+${nightly}" fmt --check; then
+    fail "rust-plugins is not formatted: run 'cargo +${nightly} fmt' in rust-plugins"
+    return 1
+  fi
+}
+
+check_clippy() {
+  step "Lints: cargo clippy --locked --all-targets --release -- -D warnings"
+  if ! cargo clippy --locked --all-targets --release --quiet -- -D warnings; then
+    fail "clippy reports warnings: fix them, or run 'cargo clippy --fix' in rust-plugins"
+    return 1
+  fi
+}
 
 # --all-targets also builds the benches, which run once in test mode: criterion,
 # a bench-only dev-dependency, is otherwise reported as an unused dependency.
-step "cargo test --all-targets"
-cargo test --all-targets --quiet
+check_test() {
+  step "Unit tests: cargo test --locked --all-targets"
+  if ! cargo test --locked --all-targets --quiet; then
+    fail "unit tests failed"
+    return 1
+  fi
+}
 
-echo "ALL CHECKS PASSED"
+if (($# == 0)); then
+  set -- all
+fi
+
+CHECKS=()
+while (($# > 0)); do
+  case "${1}" in
+    all) CHECKS+=("${ALL_CHECKS[@]}") ;;
+    lock | fmt | clippy | test) CHECKS+=("${1}") ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown check: ${1}" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+  shift
+done
+
+FAILED=()
+for CHECK in "${CHECKS[@]}"; do
+  if ! "check_${CHECK}"; then
+    FAILED+=("${CHECK}")
+  fi
+done
+
+if ((${#FAILED[@]} > 0)); then
+  echo "CHECKS FAILED: ${FAILED[*]}"
+  exit 1
+fi
+echo "CHECKS PASSED: ${CHECKS[*]}"
