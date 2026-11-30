@@ -30,3 +30,7 @@ Discovery ${tc}
     ...    "discovered_items":2
     ...    2    --filter-power-states=Running
     ...    "discovered_items":1
+    ...    3    --filter-power-states=Running
+    ...    "tags":\\\\["XOA","2025.12"\\\\],"type":"VM","vm_name":"XOA"
+    ...    4    --filter-power-states=Halted
+    ...    "tags":\\\\[\\\\],"type":"VM","vm_name":"deb13"

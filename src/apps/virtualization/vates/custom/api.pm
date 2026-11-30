@@ -392,7 +392,7 @@ sub clean_tags_array {
             push(@result, $tag);
         }
     }
-    return @result;
+    return \@result;
 }
 1;
 
