@@ -183,52 +183,52 @@ jobs:
 
       - name: Package sblim-sfcc
         if: ${{ matrix.package_extension == 'deb' }}
-        uses: ./.github/actions/package-nfpm
+        uses: centreon/github-actions/packaging/nfpm@packaging/v1
         with:
           nfpm_file_pattern: "dependencies/perl-openwsman/sblim-sfcc.yaml"
           distrib: ${{ matrix.distrib }}
-          package_extension: ${{ matrix.package_extension }}
           arch: ${{ matrix.arch }}
           version: ${{ env.version }}
           release: ${{ env.release }}
+          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), needs.get-environment.outputs.stability) && env.release || '1' }}
           commit_hash: ${{ github.sha }}
           cache_key: cache-${{ github.sha }}-${{ matrix.package_extension }}-sblim-sfcc-${{ matrix.distrib }}-${{ matrix.arch }}-${{ github.head_ref || github.ref_name }}
           rpm_gpg_key: ${{ secrets.RPM_GPG_SIGNING_KEY }}
           rpm_gpg_signing_key_id: ${{ secrets.RPM_GPG_SIGNING_KEY_ID }}
           rpm_gpg_signing_passphrase: ${{ secrets.RPM_GPG_SIGNING_PASSPHRASE }}
-          stability: ${{ needs.get-environment.outputs.stability }}
+          upload_artifacts: ${{ contains(github.event.pull_request.labels.*.name, 'upload-artifacts') }}
 
       - name: Package libwsman
-        uses: ./.github/actions/package-nfpm
+        uses: centreon/github-actions/packaging/nfpm@packaging/v1
         with:
           nfpm_file_pattern: "dependencies/perl-openwsman/libwsman.yaml"
           distrib: ${{ matrix.distrib }}
-          package_extension: ${{ matrix.package_extension }}
           arch: ${{ matrix.arch }}
           version: ${{ env.version }}
           release: ${{ env.release }}
+          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), needs.get-environment.outputs.stability) && env.release || '1' }}
           commit_hash: ${{ github.sha }}
           cache_key: cache-${{ github.sha }}-${{ matrix.package_extension }}-libwsman-${{ matrix.distrib }}-${{ matrix.arch }}-${{ github.head_ref || github.ref_name }}
           rpm_gpg_key: ${{ secrets.RPM_GPG_SIGNING_KEY }}
           rpm_gpg_signing_key_id: ${{ secrets.RPM_GPG_SIGNING_KEY_ID }}
           rpm_gpg_signing_passphrase: ${{ secrets.RPM_GPG_SIGNING_PASSPHRASE }}
-          stability: ${{ needs.get-environment.outputs.stability }}
+          upload_artifacts: ${{ contains(github.event.pull_request.labels.*.name, 'upload-artifacts') }}
 
       - name: Package perl-openwsman
-        uses: ./.github/actions/package-nfpm
+        uses: centreon/github-actions/packaging/nfpm@packaging/v1
         with:
           nfpm_file_pattern: "dependencies/perl-openwsman/perl-openwsman.yaml"
           distrib: ${{ matrix.distrib }}
-          package_extension: ${{ matrix.package_extension }}
           arch: ${{ matrix.arch }}
           version: ${{ env.version }}
           release: ${{ env.release }}
+          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), needs.get-environment.outputs.stability) && env.release || '1' }}
           commit_hash: ${{ github.sha }}
           cache_key: cache-${{ github.sha }}-${{ matrix.package_extension }}-perl-openwsman-${{ matrix.distrib }}-${{ matrix.arch }}-${{ github.head_ref || github.ref_name }}
           rpm_gpg_key: ${{ secrets.RPM_GPG_SIGNING_KEY }}
           rpm_gpg_signing_key_id: ${{ secrets.RPM_GPG_SIGNING_KEY_ID }}
           rpm_gpg_signing_passphrase: ${{ secrets.RPM_GPG_SIGNING_PASSPHRASE }}
-          stability: ${{ needs.get-environment.outputs.stability }}
+          upload_artifacts: ${{ contains(github.event.pull_request.labels.*.name, 'upload-artifacts') }}
 
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

@@ -10,7 +10,7 @@ maintainer: "Centreon <contact@centreon.com>"
 description: |
   Plug-in for Centreon monitoring system.
   The centreon-nrpe packages contains the Nagios Remote Plug-ins Executor
-  Commit: @COMMIT_HASH@
+  Commit: ${COMMIT_HASH}
 vendor: "Centreon"
 homepage: "https://centreon.com"
 license: "GPLv2+"

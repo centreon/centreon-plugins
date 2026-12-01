@@ -75,20 +75,20 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Package
-        uses: ./.github/actions/package-nfpm
+        uses: centreon/github-actions/packaging/nfpm@packaging/v1
         with:
           nfpm_file_pattern: "dependencies/centreon-plugins-sudoers/centreon-plugins-sudoers.yaml"
           distrib: ${{ matrix.distrib }}
-          package_extension: ${{ matrix.package_extension }}
           version: ${{ needs.get-environment.outputs.version }}
           release: ${{ needs.get-environment.outputs.release }}
+          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), needs.get-environment.outputs.stability) && needs.get-environment.outputs.release || '1' }}
           arch: all
           commit_hash: ${{ github.sha }}
           cache_key: cache-${{ github.run_id }}-${{ matrix.package_extension }}-${{ env.module_name }}-${{ matrix.distrib }}
           rpm_gpg_key: ${{ secrets.RPM_GPG_SIGNING_KEY }}
           rpm_gpg_signing_key_id: ${{ secrets.RPM_GPG_SIGNING_KEY_ID }}
           rpm_gpg_signing_passphrase: ${{ secrets.RPM_GPG_SIGNING_PASSPHRASE }}
-          stability: ${{ needs.get-environment.outputs.stability }}
+          upload_artifacts: ${{ contains(github.event.pull_request.labels.*.name, 'upload-artifacts') }}
 
   deliver-packages-pulp:
     needs: [get-environment, package]
