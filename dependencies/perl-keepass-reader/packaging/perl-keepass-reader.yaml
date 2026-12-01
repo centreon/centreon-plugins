@@ -9,7 +9,7 @@ priority: "optional"
 maintainer: "Centreon <contact@centreon.com>"
 description: |
   KeePass::Reader is a perl interface to read KeePass version 4.
-  Commit: @COMMIT_HASH@
+  Commit: ${COMMIT_HASH}
 vendor: "Centreon"
 homepage: "https://www.centreon.com"
 license: "Apache-2.0"

@@ -9,7 +9,7 @@ priority: "optional"
 maintainer: "Centreon <contact@centreon.com>"
 description: |
   This package provides Perl bindings to access the OpenWSMAN client API.
-  Commit: @COMMIT_HASH@
+  Commit: ${COMMIT_HASH}
 homepage: "http://www.openwsman.org/"
 license: "BSD"
 

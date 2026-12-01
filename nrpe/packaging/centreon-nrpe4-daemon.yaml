@@ -10,7 +10,7 @@ maintainer: "Centreon <contact@centreon.com>"
 description: |
   The centreon-nrpe packages contains the Nagios Remote Plug-ins Executor.
   Daemon which can execute predefined commands on the remote host.
-  Commit: @COMMIT_HASH@
+  Commit: ${COMMIT_HASH}
 vendor: "Centreon"
 homepage: "https://centreon.com"
 license: "GPLv2+"
