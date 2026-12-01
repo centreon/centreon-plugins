@@ -357,14 +357,15 @@ sub save_acq_specs {
     });
 }
 
-sub invalidate_acq_specs_cache {
+sub invalidate_acq_spec {
     my ($self, %options) = @_;
 
-    # the next call to get_all_acq_specs() will fetch the acq_specs from the API
-    delete $self->{all_acq_specs}->{$options{rsrc_id}};
-    $self->{acq_specs_updated}->{$options{rsrc_id}} = 0;
-    $self->{acq_specs_cache}->read(statefile => $self->get_acq_specs_statefile_name(%options));
-    $self->{acq_specs_cache}->write(data => { updated => 0, acq_specs => [] });
+    # the acq_specs of this resource and counter will be checked against the API on next call to check_acq_spec()
+    # the cache is not wiped: listing all the acq_specs is very expensive for the vCenter
+    for my $spec (@{$self->{all_acq_specs}->{$options{rsrc_id}}}) {
+        $spec->{checked} = 0 if (($spec->{counters}->{cid_mid}->{cid} // '') eq $options{cid});
+    }
+    $self->save_acq_specs(rsrc_id => $options{rsrc_id});
 }
 
 sub get_all_acq_specs {
@@ -375,38 +376,89 @@ sub get_all_acq_specs {
     # return it if we already have it in memory
     return $self->{all_acq_specs}->{$rsrc_id} if (ref($self->{all_acq_specs}->{$rsrc_id}) eq 'ARRAY');
 
-    # return it from the cache if it is recent enough
+    # return it from the cache, whatever its age: each acq_spec is checked individually when it is used (see check_acq_spec())
     if ($self->{acq_specs_cache}->read(statefile => $self->get_acq_specs_statefile_name(rsrc_id => $rsrc_id))) {
         my $updated   = $self->{acq_specs_cache}->get(name => 'updated');
         my $acq_specs = $self->{acq_specs_cache}->get(name => 'acq_specs');
         # test if the cache data is corrupted
-        if (defined($updated) && $updated =~ /^\d+$/
-            && time() - $updated < $self->{acq_specs_cache_duration}
-            && ref($acq_specs) eq 'ARRAY') {
+        if (ref($acq_specs) eq 'ARRAY') {
             $self->{acq_specs_updated}->{$rsrc_id} = $updated;
             $self->{all_acq_specs}->{$rsrc_id} = $acq_specs;
             return $acq_specs;
         }
     }
 
+    # no cache for this resource yet: look for its acq_specs among all the existing ones
+    # this is expensive for the vCenter (the deeper the page, the slower the answer), so it is done only once per resource
     my @acq_specs;
     my $get_param = [];
+    my $pages = 0;
     # If the whole acq-specs takes more than one page, the API will return a "next" value
-    do {
-        my $response = $self->request_api(endpoint => '/stats/acq-specs', get_param => $get_param);
-        if (ref($response) ne 'HASH' || (defined($response->{acq_specs}) && ref($response->{acq_specs}) ne 'ARRAY')) {
-            $self->{output}->option_exit(short_msg => "Unexpected response when requesting endpoint '/stats/acq-specs'.");
+    while (defined($get_param)) {
+        my $response = $self->request_api(endpoint => '/stats/acq-specs', get_param => $get_param, unknown_status => '0', no_fail => 1);
+        if (ref($response) ne 'HASH' || defined($response->{error_type}) || (defined($response->{acq_specs}) && ref($response->{acq_specs}) ne 'ARRAY')) {
+            my $error = (ref($response) eq 'HASH' && defined($response->{error_type})) ? $self->format_error(api_response => $response, endpoint => '/stats/acq-specs') : "Unexpected response when requesting endpoint '/stats/acq-specs'.";
+            # nothing could be retrieved: no decision can be made
+            $self->{output}->option_exit(short_msg => $error) if ($pages == 0);
+            # keep what has been retrieved so far rather than starting again on next run
+            $self->{output}->add_option_msg(long_msg => "Could not get all the acq_specs (stopped after $pages page(s)): $error");
+            last;
         }
+        $pages++;
         # store only acq_specs related to the considered resource
-        push @acq_specs, grep {ref($_->{resources}) eq 'ARRAY' && ($_->{resources}->[0]->{id_value} // '') eq $rsrc_id} @{$response->{acq_specs}};
+        push @acq_specs, grep {ref($_->{resources}) eq 'ARRAY' && ($_->{resources}->[0]->{id_value} // '') eq $rsrc_id} @{$response->{acq_specs} // []};
         $get_param = $response->{next} ? [ 'page=' . $response->{next} ] : undef;
-    } while (defined($get_param));
+    }
+
+    $_->{checked} = time() for (@acq_specs);
 
     # store it in the cache for future runs
     $self->{all_acq_specs}->{$rsrc_id}     = \@acq_specs;
     $self->{acq_specs_updated}->{$rsrc_id} = time();
     $self->save_acq_specs(rsrc_id => $rsrc_id);
     return $self->{all_acq_specs}->{$rsrc_id};
+}
+
+sub is_acq_spec_check_needed {
+    my ($self, %options) = @_;
+
+    my $checked = $options{acq_spec}->{checked};
+    return 1 if (!defined($checked) || $checked !~ /^\d+$/);
+    return (time() - $checked >= $self->{acq_specs_cache_duration}) ? 1 : 0;
+}
+
+sub refresh_acq_spec {
+    my ($self, %options) = @_;
+
+    my $acq_spec = $options{acq_spec};
+    my $rsrc_id  = $options{rsrc_id};
+    # an acq_spec without ID cannot be checked nor used: forget it
+    my $endpoint = '/stats/acq-specs/' . ($acq_spec->{id} // '');
+    my $response = is_empty($acq_spec->{id})
+        ? { error_type => 'NOT_FOUND' }
+        : $self->request_api(endpoint => $endpoint, unknown_status => '0', no_fail => 1);
+
+    if (ref($response) eq 'HASH' && !defined($response->{error_type})) {
+        for my $field (qw/status expiration interval counters resources/) {
+            $acq_spec->{$field} = $response->{$field} if (defined($response->{$field}));
+        }
+        $acq_spec->{checked} = time();
+        $self->save_acq_specs(rsrc_id => $rsrc_id);
+        return 1;
+    }
+
+    if (ref($response) eq 'HASH' && $response->{error_type} eq 'NOT_FOUND') {
+        # the acq_spec does not exist anymore on the vCenter side
+        $self->{output}->add_option_msg(long_msg => "The acq_spec " . ($acq_spec->{id} // '') . " does not exist anymore for $rsrc_id.");
+        $self->{all_acq_specs}->{$rsrc_id} = [ grep { $_ != $acq_spec } @{$self->{all_acq_specs}->{$rsrc_id} // []} ];
+        $self->save_acq_specs(rsrc_id => $rsrc_id);
+        return 0;
+    }
+
+    # the acq_spec could not be checked: use what is known, it will be checked again on next run
+    $self->{output}->add_option_msg(long_msg => "Could not check acq_spec " . ($acq_spec->{id} // '') . ": "
+        . (ref($response) eq 'HASH' ? $self->format_error(api_response => $response, endpoint => $endpoint) : 'unexpected response'));
+    return 1;
 }
 
 sub compose_type_from_rsrc_id {
@@ -464,13 +516,14 @@ sub create_acq_spec {
     if (ref($response) eq 'HASH' && !is_empty($response->{id})) {
         # keep the cache consistent with what has been created
         my $acq_spec = json_decode($json_payload);
-        $acq_spec->{id}     = $response->{id};
-        $acq_spec->{status} = 'ENABLED';
+        $acq_spec->{id}      = $response->{id};
+        $acq_spec->{status}  = 'ENABLED';
+        $acq_spec->{checked} = time();
         push @{$self->{all_acq_specs}->{$options{rsrc_id}}}, $acq_spec;
         $self->save_acq_specs(rsrc_id => $options{rsrc_id});
     } else {
-        # without the ID of the new acq_spec, the cache cannot be updated, so it has to be refreshed from the API
-        $self->invalidate_acq_specs_cache(rsrc_id => $options{rsrc_id});
+        # without its ID, the new acq_spec cannot be stored in the cache
+        $self->{output}->add_option_msg(long_msg => "The ID of the acq_spec created for $options{rsrc_id} / $options{cid} is unknown.");
     }
 
     return 1;
@@ -531,8 +584,8 @@ sub extend_acq_spec {
     if ($code !~ /^2\d\d$/ || ref($response) ne 'HASH' || scalar(keys %$response) > 0) {
         my $error = (ref($response) eq 'HASH' && defined($response->{error_type})) ? ' ' . $self->format_error(api_response => $response, endpoint => $endpoint) : '';
         $self->{output}->add_option_msg(short_msg => "Failed to extend acq_spec $options{acq_spec_id} [code: '$code']." . $error);
-        # the state of the acq_spec on the vCenter side is uncertain, so the cache must be refreshed next time
-        $self->invalidate_acq_specs_cache(rsrc_id => $options{rsrc_id});
+        # the state of the acq_spec on the vCenter side is uncertain, so it must be checked next time
+        $self->invalidate_acq_spec(rsrc_id => $options{rsrc_id}, cid => $options{cid});
         return undef;
     }
 
@@ -542,6 +595,7 @@ sub extend_acq_spec {
         next if (($spec->{id} // '') ne $options{acq_spec_id});
         $spec->{expiration} = $payload->{expiration};
         $spec->{status}     = 'ENABLED';
+        $spec->{checked}    = time();
     }
     $self->save_acq_specs(rsrc_id => $options{rsrc_id});
 
@@ -587,6 +641,13 @@ sub check_acq_spec {
     my ($self, %options) = @_;
 
     my $acq_spec = $self->get_acq_spec(%options);
+
+    # make sure the cached acq_spec still reflects the vCenter side (one cheap request per acq_spec instead of listing them all)
+    while (defined($acq_spec) && $self->is_acq_spec_check_needed(acq_spec => $acq_spec)) {
+        last if ($self->refresh_acq_spec(%options, acq_spec => $acq_spec));
+        # the acq_spec does not exist anymore: look for another one
+        $acq_spec = $self->get_acq_spec(%options);
+    }
 
     if ( !defined($acq_spec) ) {
         # acq_spec not found => we need to create it
@@ -641,8 +702,8 @@ sub get_stats {
 
     if (defined($result->{messages})) {
         # this happens when the acq_spec is not active on the vCenter side (e.g. it has expired) although the cache says otherwise
-        # => refresh the cache on next run, so the acq_spec can be replaced
-        $self->invalidate_acq_specs_cache(rsrc_id => $options{rsrc_id})
+        # => check the acq_spec against the API on next run, so it can be replaced
+        $self->invalidate_acq_spec(rsrc_id => $options{rsrc_id}, cid => $options{cid})
             if (ref($result->{messages}) eq 'ARRAY'
                 && grep { ($_->{default_message} // '') =~ /empty set of Counters/i } @{$result->{messages}});
         # Example of what can happen when a VM has no stats
@@ -1066,8 +1127,10 @@ Returns 1 if the given acq_spec has the C<EXPIRED> status or if its expiration d
 
     my $acq_specs = $api->get_all_acq_specs(rsrc_id => $rsrc_id);
 
-Returns the acquisition specifications related to the resource C<rsrc_id>. They are read from the cache if it is more recent
-than C<--acq-specs-cache-duration>, otherwise they are fetched from the API (all pages) and stored in the cache.
+Returns the acquisition specifications related to the resource C<rsrc_id>. They are read from the cache whatever its age
+(each acquisition specification is checked individually by C<check_acq_spec>). When there is no cache for the resource yet, they
+are looked for among all the acquisition specifications returned by the API (all pages) and stored in the cache. If a page cannot
+be retrieved, the ones found so far are kept (the plugin exits only if the first page cannot be retrieved).
 
 =cut
 
@@ -1079,11 +1142,31 @@ Writes the acquisition specifications of the resource C<rsrc_id> currently known
 
 =cut
 
-=head2 invalidate_acq_specs_cache
+=head2 invalidate_acq_spec
 
-    $api->invalidate_acq_specs_cache(rsrc_id => $rsrc_id);
+    $api->invalidate_acq_spec(rsrc_id => $rsrc_id, cid => $cid);
 
-Invalidates the cache of acquisition specifications of the resource C<rsrc_id>, so they are fetched from the API on the next call to C<get_all_acq_specs>.
+Marks the cached acquisition specifications of the resource C<rsrc_id> and counter C<cid> as unchecked, so they are checked
+against the API on the next call to C<check_acq_spec>.
+
+=cut
+
+=head2 is_acq_spec_check_needed
+
+    my $needed = $api->is_acq_spec_check_needed(acq_spec => $acq_spec);
+
+Returns 1 if the cached acquisition specification has never been checked against the API or if its last check is older than
+C<--acq-specs-cache-duration>, 0 otherwise.
+
+=cut
+
+=head2 refresh_acq_spec
+
+    my $exists = $api->refresh_acq_spec(rsrc_id => $rsrc_id, acq_spec => $acq_spec);
+
+Updates the cached acquisition specification with its current state on the vCenter side (C<GET /api/stats/acq-specs/{id}>).
+Returns 0 if it does not exist anymore (it is then removed from the cache), 1 otherwise. If it could not be checked, the cached
+state is kept and it will be checked again on next run.
 
 =cut
 
@@ -1184,8 +1267,8 @@ Used to create entries at the C</api/stats/acq-specs> endpoint.
 
 =item B<--acq-specs-cache-duration>
 
-Define the time (in seconds) during which the C</api/stats/acq-specs> entries kept in the cache are trusted
-before being fetched again from the API (default: 86400, meaning 1 day).
+Define the time (in seconds) during which an acquisition specification (C</api/stats/acq-specs> entry) kept in the cache
+is trusted before being checked again against the API (default: 86400, meaning 1 day).
 
 =item B<--timeout>
 
