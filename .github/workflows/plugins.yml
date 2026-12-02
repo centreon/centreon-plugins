@@ -124,7 +124,7 @@ jobs:
             packages_folders+=($(dirname $package_file))
           done
           unique_packages_folders=($(printf "%s\n" "${packages_folders[@]}" | sort -u | tr '\n' ' '))
-          jq --compact-output --null-input '$ARGS.positional' --args -- ${unique_packages_folders[@]} > packages_directories.json
+          jq --compact-output --null-input '$ARGS.positional' --args -- "${unique_packages_folders[@]}" > packages_directories.json
 
           plugins_folders=()
           for plugin_file in $PLUGINS_FILES; do
@@ -136,7 +136,7 @@ jobs:
               plugins_folders+=($plugin_folder)
           done
           unique_plugins_folders=($(printf "%s\n" "${plugins_folders[@]}" | sort -u | tr '\n' ' '))
-          jq --compact-output --null-input '$ARGS.positional' --args -- ${unique_plugins_folders[@]} > plugins_directories.json
+          jq --compact-output --null-input '$ARGS.positional' --args -- "${unique_plugins_folders[@]}" > plugins_directories.json
 
           tests_folders=()
           for test_file in $TESTS_FILES; do
@@ -144,7 +144,7 @@ jobs:
               tests_folders+=($(dirname $test_file))
           done
           unique_tests_folders=($(printf "%s\n" "${tests_folders[@]}" | sort -u | tr '\n' ' '))
-          jq --compact-output --null-input '$ARGS.positional' --args -- ${unique_tests_folders[@]} > tests_directories.json
+          jq --compact-output --null-input '$ARGS.positional' --args -- "${unique_tests_folders[@]}" > tests_directories.json
 
           collections_folders=()
           for collection_file in $COLLECTIONS_FILES; do
@@ -152,7 +152,7 @@ jobs:
               collections_folders+=($(dirname $collection_file))
           done
           unique_collections_folders=($(printf "%s\n" "${collections_folders[@]}" | sort -u | tr '\n' ' '))
-          jq --compact-output --null-input '$ARGS.positional' --args -- ${unique_collections_folders[@]} > collections_directories.json
+          jq --compact-output --null-input '$ARGS.positional' --args -- "${unique_collections_folders[@]}" > collections_directories.json
         shell: bash
 
       - name: Get plugins to build and/or test
