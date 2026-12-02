@@ -17,71 +17,28 @@ on:
 jobs:
   action-lint:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Download actionlint
-        id: get_actionlint
-        run: bash <(curl https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash)
-        shell: bash
-
-      - name: Check workflow files
-        env:
-          ACTIONLINT: ${{ steps.get_actionlint.outputs.executable }}
-        run: |
-          $ACTIONLINT \
-          -ignore 'label "centreon-collect-arm64" is unknown' \
-          -ignore 'label "centreon-ubuntu-26\.04[a-z-]*" is unknown' \
-          -ignore 'label "ubuntu-(24.04|24.04-arm)" is unknown' \
-          -ignore '"github.head_ref" is potentially untrusted' \
-          -shellcheck= \
-          -pyflakes= \
-          -color
-        shell: bash
-
-      - name: Ensure SHA pinned actions
-        uses: centreon/github-actions-ensure-sha-pinned-actions@47d553c67ceb08ad660deaeb3b994e47a3dd8fc3 # v3.0.23.3
         with:
-          allowlist: |
-            centreon/security-tools
-            centreon/github-actions/pulp/
-            centreon/github-actions/packaging/
+          persist-credentials: false
+
+      - name: Lint workflows and actions
+        uses: centreon/github-actions/lint/workflows@lint/v1
 
   yaml-lint:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install Yaml
-        run: |
-          pip install yamllint==1.32.0
-
-      - name: Add Yaml Lint Rules
-        run: |
-          cat <<EOF >>./yamllint_rules.yml
-          extends: default
-
-          rules:
-            document-start: disable
-            line-length: disable
-            truthy:
-              check-keys: false
-              level: error
-            indentation:
-              spaces: 2
-              indent-sequences: true
-              check-multi-line-strings: false
-            comments:
-              ignore-shebangs: true
-              min-spaces-from-content: 1
-            comments-indentation: disable
-            new-lines:
-              type: unix
-            new-line-at-end-of-file: enable
-          EOF
+        with:
+          persist-credentials: false
 
       - name: Lint YAML files
-        run: |
-          yamllint -c ./yamllint_rules.yml ./.github/actions/ ./.github/workflows/
+        uses: centreon/github-actions/lint/yaml@lint/v1
+        with:
+          paths: ./.github/actions/ ./.github/workflows/
