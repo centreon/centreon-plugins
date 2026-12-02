@@ -229,7 +229,13 @@ def merge_matrices(partial_matrices_dir, libraries, repository_url=None, stabili
             pkg_config = lib.get(pkg_type)
             if not pkg_config:
                 continue
-            required_revision = None if pkg_config.get("ignore_revision") == "true" else revision
+            if pkg_config.get("ignore_revision") == "true":
+                required_revision = None
+            elif stability not in ("unstable", "canary") and "release_revision" in pkg_config:
+                # Revision used to build the package outside unstable and canary
+                required_revision = pkg_config["release_revision"]
+            else:
+                required_revision = revision
             for distrib in distribs:
                 if workflow in partials.get(distrib, {}).get("custom_found", []):
                     continue
