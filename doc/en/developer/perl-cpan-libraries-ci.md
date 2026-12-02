@@ -35,6 +35,8 @@ flowchart TD
 
     TEST --> DP[deliver-packages-pulp\n8 distributions]
     DP --> SKIP[set-skip-label]
+    GEN --> CUSTOM[perl-filesys-smbclient\nperl-openwsman\nreusable workflows]
+    CUSTOM --> SKIP
 
     style TRIGGER fill:#555,color:#fff
     style DEP fill:#7b1fa2,color:#fff
@@ -51,6 +53,7 @@ flowchart TD
     style TEST fill:#e65100,color:#fff
     style DP fill:#e65100,color:#fff
     style SKIP fill:#4a148c,color:#fff
+    style CUSTOM fill:#1b5e20,color:#fff
 ```
 
 ---
@@ -59,7 +62,7 @@ flowchart TD
 
 | Event | Condition | Description |
 |---|---|---|
-| `pull_request` | Changes to `.github/workflows/perl-cpan-libraries.yml` or `.github/packaging/cpan-libraries.json` | Triggered when the workflow itself or the library catalogue is modified |
+| `pull_request` | Changes to `.github/workflows/perl-cpan-libraries.yml`, `.github/packaging/cpan-libraries.json`, `dependencies/perl-filesys-smbclient/**` or `dependencies/perl-openwsman/**` | Triggered when the workflow itself, the library catalogue or a custom library source is modified |
 | `push` | Branches `develop`, `master` + same paths | Triggered after merging a change to the workflow file or the library catalogue |
 | `workflow_dispatch` | Manual trigger (no inputs required) | Manual run at any time |
 
@@ -118,6 +121,36 @@ The single source of truth for all CPAN libraries to manage is `.github/packagin
 | `deb.revision` | DEB | Package release revision |
 
 A library with only an `rpm` key is built for RPM distributions only, and vice versa.
+
+### Custom libraries
+
+Libraries that cannot be built from CPAN (patched sources, C dependencies) are declared in the `custom_libraries` array. Each one is packaged by its own reusable workflow, called by `perl-cpan-libraries` only when, for at least one distribution, its version is neither in the official repositories (checked by `check-official-repos`, version only) nor in the Centreon Pulp repository (version and revision):
+
+```json
+{
+  "custom_libraries": [
+    {
+      "name": "openwsman",
+      "workflow": "perl-openwsman",
+      "version": "2.7.2",
+      "revision": "6",
+      "rpm": { "package": "openwsman-perl" },
+      "deb": { "package": "libopenwsman-perl" }
+    }
+  ]
+}
+```
+
+| Field | Description |
+|---|---|
+| `name` | Library name, used in logs |
+| `workflow` | Reusable workflow (`.github/workflows/<workflow>.yml`) that packages and delivers the library |
+| `version` | Version to build, passed to the workflow |
+| `revision` | Package revision to build, passed to the workflow |
+| `rpm.package` / `deb.package` | Package name looked up in the official repositories and in the Centreon Pulp repository |
+| `deb.ignore_revision` | `"true"` to compare only the version (when the build tool sets the revision itself) |
+
+> **Note:** bump `version` or `revision` to rebuild a custom library: a change to its sources alone triggers the workflow, but nothing is rebuilt when the expected version is already delivered.
 
 ---
 
@@ -191,7 +224,8 @@ These images contain the tools needed to build packages (rpmbuild, fpm, dh-make-
 3. Generates two flat `include`-only matrices (no cross-product):
    - `matrix_rpm`: one entry per (library, RPM distrib) combination that needs building
    - `matrix_deb`: one entry per (library, DEB build target) combination that needs building
-4. Deletes the partial matrix artifacts (cleanup).
+4. Lists the custom libraries in the `custom_workflows` output, with their version, revision, the distributions to build (`distribs`) and whether they need a build (`build: "true"` when at least one distribution lacks the expected version in both the official repositories and the Centreon Pulp repository).
+5. Deletes the partial matrix artifacts (cleanup).
 
 Each matrix entry carries all the parameters needed to build the package: `name`, `distrib`, `image`, `version`, `rpm_dependencies`, `deb_dependencies`, `use_dh_make_perl`, etc.
 
@@ -265,6 +299,10 @@ Delivers all packages to the Centreon Pulp repository under the `perl-cpan-libra
 **Conditions:**
 - `stability` is `testing` or `unstable`, **OR** `stability == 'stable'` with a `push` event (not `workflow_dispatch`)
 - All previous jobs succeeded
+
+### `perl-filesys-smbclient` / `perl-openwsman`
+
+Call the reusable workflows of the custom libraries, which package, sign and deliver them to Pulp. Each one runs only when `generate-matrices` reports `build: "true"` for it, or on `stable` to promote its packages. Its `get-matrices` job keeps only the distributions listed in `distribs`, so the distributions that already have the version are neither built nor delivered (on `stable`, every distribution is promoted).
 
 ### `set-skip-label`
 

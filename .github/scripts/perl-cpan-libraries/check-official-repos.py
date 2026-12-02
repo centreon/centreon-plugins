@@ -26,12 +26,13 @@ from cpan_matrix_lib import (
     dist_to_deb_package,
     check_rpm,
     check_deb,
+    check_custom_libraries,
     detect_package_manager,
     filter_to_includes,
 )
 
 
-def run_check(distrib, output_path, libraries, separator="", suffix="", family=""):
+def run_check(distrib, output_path, libraries, separator="", suffix="", family="", custom_libraries=()):
     pkg_manager = detect_package_manager()
     if pkg_manager is None:
         print("ERROR: neither dnf nor apt-get found", file=sys.stderr)
@@ -69,6 +70,9 @@ def run_check(distrib, output_path, libraries, separator="", suffix="", family="
 
     names, lib_includes = filter_to_includes(libs_for_distrib, pkg_manager, cpanm_infos, available)
 
+    print(f"Checking {len(custom_libraries)} custom libs in official repo ({distrib})…", file=sys.stderr)
+    custom_found = check_custom_libraries(pkg_manager, custom_libraries)
+
     result = {
         "distrib":      distrib,
         "type":         pkg_manager,
@@ -77,6 +81,7 @@ def run_check(distrib, output_path, libraries, separator="", suffix="", family="
         "family":       family,
         "names":        names,
         "lib_includes": lib_includes,
+        "custom_found": custom_found,
     }
     print(f"→ {len(names)} libs to package for {distrib}", file=sys.stderr)
     os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
@@ -104,10 +109,11 @@ def main():
     args = parser.parse_args()
 
     with open(args.json_file) as f:
-        libraries = json.load(f)["libraries"]
+        data = json.load(f)
 
-    run_check(args.distrib, args.output, libraries,
-              separator=args.separator, suffix=args.suffix, family=args.family)
+    run_check(args.distrib, args.output, data["libraries"],
+              separator=args.separator, suffix=args.suffix, family=args.family,
+              custom_libraries=data.get("custom_libraries", []))
 
 
 if __name__ == "__main__":
