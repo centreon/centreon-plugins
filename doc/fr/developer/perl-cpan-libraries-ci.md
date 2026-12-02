@@ -149,6 +149,7 @@ Les bibliothèques qui ne peuvent pas être construites depuis CPAN (sources mod
 | `revision` | Révision du paquet à construire, transmise au workflow |
 | `rpm.package` / `deb.package` | Nom du paquet recherché dans les dépôts officiels et dans le dépôt Pulp de Centreon |
 | `deb.ignore_revision` | `"true"` pour ne comparer que la version (quand l'outil de build fixe lui-même la révision) |
+| `deb.release_revision` | Révision avec laquelle les paquets deb sont construits hors `unstable` et `canary` (par exemple `"1"` avec l'action nfpm partagée), comparée à la place de `revision` |
 
 > **Remarque :** incrémenter `version` ou `revision` pour reconstruire une bibliothèque personnalisée : une modification de ses sources seule déclenche le workflow, mais rien n'est reconstruit si la version attendue est déjà livrée.
 

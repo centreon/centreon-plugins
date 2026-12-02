@@ -460,7 +460,7 @@
     },
     {
       "name": "openwsman",
-      "comment": "also packages libwsman1 (and sblim-sfcc on deb)",
+      "comment": "also packages libwsman1 (and sblim-sfcc on deb); the shared nfpm action builds the deb packages with revision 1 outside unstable and canary",
       "workflow": "perl-openwsman",
       "version": "2.7.2",
       "revision": "6",
@@ -468,7 +468,8 @@
         "package": "openwsman-perl"
       },
       "deb": {
-        "package": "libopenwsman-perl"
+        "package": "libopenwsman-perl",
+        "release_revision": "1"
       }
     }
   ]

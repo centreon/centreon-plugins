@@ -191,7 +191,7 @@ jobs:
           arch: ${{ matrix.arch }}
           version: ${{ env.version }}
           release: ${{ env.release }}
-          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), needs.get-environment.outputs.stability) && env.release || '1' }}
+          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), inputs.stability) && env.release || '1' }}
           commit_hash: ${{ github.sha }}
           cache_key: cache-${{ github.sha }}-${{ matrix.package_extension }}-sblim-sfcc-${{ matrix.distrib }}-${{ matrix.arch }}-${{ github.head_ref || github.ref_name }}
           rpm_gpg_key: ${{ secrets.RPM_GPG_SIGNING_KEY }}
@@ -207,7 +207,7 @@ jobs:
           arch: ${{ matrix.arch }}
           version: ${{ env.version }}
           release: ${{ env.release }}
-          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), needs.get-environment.outputs.stability) && env.release || '1' }}
+          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), inputs.stability) && env.release || '1' }}
           commit_hash: ${{ github.sha }}
           cache_key: cache-${{ github.sha }}-${{ matrix.package_extension }}-libwsman-${{ matrix.distrib }}-${{ matrix.arch }}-${{ github.head_ref || github.ref_name }}
           rpm_gpg_key: ${{ secrets.RPM_GPG_SIGNING_KEY }}
@@ -223,7 +223,7 @@ jobs:
           arch: ${{ matrix.arch }}
           version: ${{ env.version }}
           release: ${{ env.release }}
-          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), needs.get-environment.outputs.stability) && env.release || '1' }}
+          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), inputs.stability) && env.release || '1' }}
           commit_hash: ${{ github.sha }}
           cache_key: cache-${{ github.sha }}-${{ matrix.package_extension }}-perl-openwsman-${{ matrix.distrib }}-${{ matrix.arch }}-${{ github.head_ref || github.ref_name }}
           rpm_gpg_key: ${{ secrets.RPM_GPG_SIGNING_KEY }}

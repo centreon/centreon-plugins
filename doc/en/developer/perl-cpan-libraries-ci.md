@@ -149,6 +149,7 @@ Libraries that cannot be built from CPAN (patched sources, C dependencies) are d
 | `revision` | Package revision to build, passed to the workflow |
 | `rpm.package` / `deb.package` | Package name looked up in the official repositories and in the Centreon Pulp repository |
 | `deb.ignore_revision` | `"true"` to compare only the version (when the build tool sets the revision itself) |
+| `deb.release_revision` | Revision the deb packages are built with outside `unstable` and `canary` (e.g. `"1"` with the shared nfpm action), compared instead of `revision` |
 
 > **Note:** bump `version` or `revision` to rebuild a custom library: a change to its sources alone triggers the workflow, but nothing is rebuilt when the expected version is already delivered.
 
