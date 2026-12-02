@@ -1,76 +1,77 @@
 name: perl-openwsman
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
-
+# Called by perl-cpan-libraries.yml, which reads version and revision from
+# .github/packaging/cpan-libraries.json (custom_libraries) and lists the distribs
+# lacking that version
 on:
-  workflow_dispatch:
-  pull_request:
-    paths:
-      - "dependencies/perl-openwsman/**"
-  push:
-    branches:
-      - develop
-      - master
-    tags:
-      - "plugins-*"
-    paths:
-      - "dependencies/perl-openwsman/**"
+  workflow_call:
+    inputs:
+      stability:
+        required: true
+        type: string
+      release_type:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
+      revision:
+        required: true
+        type: string
+      distribs:
+        description: "JSON list of the distribs to build (ignored on stable, where every distrib is promoted)"
+        required: true
+        type: string
+    secrets:
+      HARBOR_CENTREON_PULL_USERNAME:
+        required: true
+      HARBOR_CENTREON_PULL_TOKEN:
+        required: true
+      RPM_GPG_SIGNING_KEY:
+        required: true
+      RPM_GPG_SIGNING_KEY_ID:
+        required: true
+      RPM_GPG_SIGNING_PASSPHRASE:
+        required: true
 
 jobs:
-  dependency-scan:
-    uses: centreon/security-tools/.github/workflows/dependency-analysis.yml@main
-
-  get-environment:
-    needs: [dependency-scan]
-    uses: ./.github/workflows/get-environment.yml
+  get-matrices:
+    runs-on: ubuntu-26.04
+    outputs:
+      package: ${{ steps.filter.outputs.package }}
+      deliver: ${{ steps.filter.outputs.deliver }}
+    steps:
+      - name: Keep the distribs to build
+        id: filter
+        env:
+          STABILITY: ${{ inputs.stability }}
+          DISTRIBS: ${{ inputs.distribs }}
+          PACKAGE: |
+            [
+              {"image": "packaging-plugins-alma8", "distrib": "el8", "package_extension": "rpm", "runner": "ubuntu-26.04", "arch": "amd64"},
+              {"image": "packaging-plugins-alma9", "distrib": "el9", "package_extension": "rpm", "runner": "ubuntu-26.04", "arch": "amd64"},
+              {"image": "packaging-plugins-alma10", "distrib": "el10", "package_extension": "rpm", "runner": "ubuntu-26.04", "arch": "amd64"},
+              {"image": "packaging-plugins-bookworm", "distrib": "bookworm", "package_extension": "deb", "runner": "ubuntu-26.04", "arch": "amd64"},
+              {"image": "packaging-plugins-trixie", "distrib": "trixie", "package_extension": "deb", "runner": "ubuntu-26.04", "arch": "amd64"},
+              {"image": "packaging-plugins-jammy", "distrib": "jammy", "package_extension": "deb", "runner": "ubuntu-26.04", "arch": "amd64"},
+              {"image": "packaging-plugins-noble", "distrib": "noble", "package_extension": "deb", "runner": "ubuntu-26.04", "arch": "amd64"}
+            ]
+        run: |
+          # stable only promotes: every distrib is kept
+          [ "$STABILITY" = "stable" ] && DISTRIBS=$(jq -c '[.[].distrib]' <<< "$PACKAGE")
+          package=$(jq -c --argjson distribs "$DISTRIBS" \
+            '{include: [.[] | select(.distrib as $d | $distribs | index($d))]}' <<< "$PACKAGE")
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+          echo "deliver=$(jq -c '{include: [.include[] | {distrib, package_extension, arch}]}' <<< "$package")" >> "$GITHUB_OUTPUT"
+        shell: bash
 
   package:
-    needs: [get-environment]
-    if: |
-      needs.get-environment.outputs.skip_workflow == 'false' &&
-      needs.get-environment.outputs.stability != 'stable'
+    needs: [get-matrices]
+    if: ${{ inputs.stability != 'stable' && needs.get-matrices.outputs.package != '{"include":[]}' }}
 
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - image: packaging-plugins-alma8
-            distrib: el8
-            package_extension: rpm
-            runner: ubuntu-26.04
-            arch: amd64
-          - image: packaging-plugins-alma9
-            distrib: el9
-            package_extension: rpm
-            runner: ubuntu-26.04
-            arch: amd64
-          - image: packaging-plugins-alma10
-            distrib: el10
-            package_extension: rpm
-            runner: ubuntu-26.04
-            arch: amd64
-          - image: packaging-plugins-bookworm
-            distrib: bookworm
-            package_extension: deb
-            runner: ubuntu-26.04
-            arch: amd64
-          - image: packaging-plugins-trixie
-            distrib: trixie
-            package_extension: deb
-            runner: ubuntu-26.04
-            arch: amd64
-          - image: packaging-plugins-jammy
-            distrib: jammy
-            package_extension: deb
-            runner: ubuntu-26.04
-            arch: amd64
-          - image: packaging-plugins-noble
-            distrib: noble
-            package_extension: deb
-            runner: ubuntu-26.04
-            arch: amd64
+      matrix: ${{ fromJson(needs.get-matrices.outputs.package) }}
 
     runs-on: ${{ matrix.runner }}
 
@@ -83,8 +84,8 @@ jobs:
     name: package ${{ matrix.distrib }} ${{ matrix.arch }}
 
     env:
-      version: "2.7.2"
-      release: "6"
+      version: ${{ inputs.version }}
+      release: ${{ inputs.revision }}
 
     steps:
       - name: Checkout sources
@@ -236,10 +237,10 @@ jobs:
           key: cache-${{ github.sha }}-${{ matrix.package_extension }}-wsman-${{ matrix.distrib }}-${{ matrix.arch }}-${{ github.head_ref || github.ref_name }}
 
   deliver-packages-pulp:
-    needs: [get-environment, package]
+    needs: [get-matrices, package]
     if: |
-      needs.get-environment.outputs.skip_workflow == 'false' &&
-      (contains(fromJson('["testing", "unstable"]'), needs.get-environment.outputs.stability) || ( needs.get-environment.outputs.stability == 'stable' && github.event_name != 'workflow_dispatch')) &&
+      needs.get-matrices.outputs.deliver != '{"include":[]}' &&
+      (contains(fromJson('["testing", "unstable"]'), inputs.stability) || ( inputs.stability == 'stable' && github.event_name != 'workflow_dispatch')) &&
       ! cancelled() &&
       ! contains(needs.*.result, 'failure') &&
       ! contains(needs.*.result, 'cancelled')
@@ -250,30 +251,7 @@ jobs:
       pull-requests: read
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - distrib: el8
-            package_extension: rpm
-            arch: amd64
-          - distrib: el9
-            package_extension: rpm
-            arch: amd64
-          - distrib: el10
-            package_extension: rpm
-            arch: amd64
-          - distrib: bookworm
-            package_extension: deb
-            arch: amd64
-          - distrib: trixie
-            package_extension: deb
-            arch: amd64
-          - distrib: jammy
-            package_extension: deb
-            arch: amd64
-          - distrib: noble
-            package_extension: deb
-            arch: amd64
-
+      matrix: ${{ fromJson(needs.get-matrices.outputs.deliver) }}
 
     name: deliver ${{ matrix.distrib }} ${{ matrix.arch }} on pulp
     steps:
@@ -281,7 +259,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Deliver packages on Pulp
-        if: ${{ contains(fromJson('["testing", "unstable"]'), needs.get-environment.outputs.stability) }}
+        if: ${{ contains(fromJson('["testing", "unstable"]'), inputs.stability) }}
         id: deliver_pulp
         uses: centreon/github-actions/pulp/package-delivery@pulp/v1
         with:
@@ -290,15 +268,15 @@ jobs:
           distrib: ${{ matrix.distrib }}
           version: ""
           cache_key: cache-${{ github.sha }}-${{ matrix.package_extension }}-wsman-${{ matrix.distrib }}-${{ matrix.arch }}-${{ github.head_ref || github.ref_name }}
-          stability: ${{ needs.get-environment.outputs.stability }}
-          release_type: ${{ needs.get-environment.outputs.release_type }}
+          stability: ${{ inputs.stability }}
+          release_type: ${{ inputs.release_type }}
           is_cloud: "false"
           pulp_url: ${{ vars.PULP_API_URL }}
           pulp_content_url: ${{ vars.PULP_CONTENT_URL }}
           audience: ${{ vars.PULP_OIDC_AUDIENCE }}
 
       - name: Promote packages on Pulp
-        if: ${{ needs.get-environment.outputs.stability == 'stable' && needs.get-environment.outputs.release_type != '' }}
+        if: ${{ inputs.stability == 'stable' && inputs.release_type != '' }}
         id: promote_pulp
         uses: centreon/github-actions/pulp/promote-to-stable@pulp/v1
         with:
@@ -307,17 +285,8 @@ jobs:
           distrib: ${{ matrix.distrib }}
           major_version: ""
           stability: stable
-          release_type: ${{ needs.get-environment.outputs.release_type }}
+          release_type: ${{ inputs.release_type }}
           is_cloud: "false"
           pulp_url: ${{ vars.PULP_API_URL }}
           pulp_content_url: ${{ vars.PULP_CONTENT_URL }}
           audience: ${{ vars.PULP_OIDC_AUDIENCE }}
-
-  set-skip-label:
-    needs: [get-environment, deliver-packages-pulp]
-    if: |
-      needs.get-environment.outputs.skip_workflow == 'false' &&
-      ! cancelled() &&
-      ! contains(needs.*.result, 'failure') &&
-      ! contains(needs.*.result, 'cancelled')
-    uses: ./.github/workflows/set-pull-request-skip-label.yml

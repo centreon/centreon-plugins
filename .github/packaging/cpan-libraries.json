@@ -442,5 +442,34 @@
         "deb_dependencies": "libzmq5"
       }
     }
+  ],
+  "custom_libraries": [
+    {
+      "name": "Filesys::SmbClient",
+      "comment": "built from dependencies/perl-filesys-smbclient; dh-make-perl always sets the deb revision to 1, so it is not compared",
+      "workflow": "perl-filesys-smbclient",
+      "version": "4.0",
+      "revision": "1",
+      "rpm": {
+        "package": "perl-Filesys-SmbClient"
+      },
+      "deb": {
+        "package": "libfilesys-smbclient-perl",
+        "ignore_revision": "true"
+      }
+    },
+    {
+      "name": "openwsman",
+      "comment": "also packages libwsman1 (and sblim-sfcc on deb)",
+      "workflow": "perl-openwsman",
+      "version": "2.7.2",
+      "revision": "6",
+      "rpm": {
+        "package": "openwsman-perl"
+      },
+      "deb": {
+        "package": "libopenwsman-perl"
+      }
+    }
   ]
 }
