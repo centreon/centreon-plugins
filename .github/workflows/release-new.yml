@@ -39,7 +39,7 @@ jobs:
   release:
     needs: [dependency-scan]
     if: ${{ github.repository == 'centreon/centreon-plugins' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     steps:

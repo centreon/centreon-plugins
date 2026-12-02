@@ -32,25 +32,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: alma8
             image: alma8
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: alma9
             image: alma9
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: alma10
             image: alma10
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: bookworm
             image: bookworm
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: trixie
             image: trixie
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: jammy
             image: jammy
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: noble
             image: noble
 
