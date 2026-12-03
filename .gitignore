@@ -14,3 +14,6 @@ sdks-vmware/*.zip
 
 # JSON schema reference rendered by rs-collection-schema.yml (published to GitHub Pages)
 /site/
+
+# Builds and measurements of .github/scripts/perf (perf.yml)
+/perf-work/
