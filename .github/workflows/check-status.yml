@@ -14,7 +14,7 @@ on:
 
 jobs:
   check-status:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Display API rate limit usage
         env:
@@ -212,7 +212,7 @@ jobs:
 
   check-cherry-pick:
     needs: [get-environment, check-status]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     if: |
       contains(fromJSON('["pull_request"]') , github.event_name) &&
       needs.get-environment.outputs.target_stability == 'testing' &&
@@ -284,7 +284,7 @@ jobs:
 
   check-jira-reference:
     needs: [get-environment]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # automated dependency PRs (dependabot, monthly aggregation by technique-ci) and community PRs from forks carry no ticket
     if: |
       (github.base_ref == 'develop' || startsWith(github.base_ref, 'dev-') || startsWith(github.base_ref, 'release-') || startsWith(github.base_ref, 'hotfix-')) &&

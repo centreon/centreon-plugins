@@ -60,7 +60,7 @@ jobs:
 
   changes:
     needs: [get-environment]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       changes_common: ${{ steps.filter.outputs.common || 'true' }}
       changes_packages: ${{ steps.filter.outputs.packages || 'false' }}
@@ -98,7 +98,7 @@ jobs:
               - added|modified: rust-plugins/rs-collections/**
 
   get-plugins:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [get-environment, changes]
     outputs:
       package_plugins: ${{ steps.get_plugins.outputs.package_plugins || 'false' }}
@@ -200,7 +200,7 @@ jobs:
       matrix:
         image: [unit-tests-alma8, unit-tests-alma9, unit-tests-alma10, unit-tests-bookworm, unit-tests-trixie, unit-tests-jammy, unit-tests-noble]
         include:
-          - runner_name: ubuntu-24.04
+          - runner_name: ubuntu-26.04
           - package_extension: rpm
             image: unit-tests-alma8
             distrib: el8
@@ -257,7 +257,7 @@ jobs:
       ! cancelled() &&
       ! contains(needs.*.result, 'failure') &&
       ! contains(needs.*.result, 'cancelled')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -288,7 +288,7 @@ jobs:
           key: fatpacked-plugins-${{ github.sha }}-${{ github.run_id }}
 
   package:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [get-environment, get-plugins, fatpacker]
     if: |
       needs.get-environment.outputs.skip_workflow == 'false' &&
@@ -504,7 +504,7 @@ jobs:
   release-tag:
     needs: [get-environment]
     if: ${{ needs.get-environment.outputs.stability == 'stable' && github.event_name == 'push' && github.ref_type != 'tag' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout sources
@@ -539,7 +539,7 @@ jobs:
     uses: ./.github/workflows/set-pull-request-skip-label.yml
 
   create-jira-nightly-ticket:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [
       get-environment,
       deliver-packages-pulp
