@@ -42,6 +42,9 @@ pub enum Error {
     #[snafu(display("Unknown argument: {arg}\nUse --help to display available options"))]
     UnknownArgument { arg: String },
 
+    #[snafu(display("Invalid override '{arg}': {reason}"))]
+    InvalidOverride { arg: String, reason: String },
+
     #[snafu(display(
         "Invalid status '{}': expected one of OK, WARNING, CRITICAL, UNKNOWN",
         value

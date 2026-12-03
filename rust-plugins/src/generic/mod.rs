@@ -33,9 +33,9 @@ pub mod error;
 
 use self::error::Result;
 use crate::{
-    compute::{Compute, Parser, ast::ExprResult, threshold::Threshold},
+    compute::{Compute, Metric, Parser, ast::ExprResult, threshold::Threshold},
     output::{Output, OutputFormatter},
-    snmp::{SnmpResult, snmp_bulk_get, snmp_bulk_walk, snmp_bulk_walk_with_labels},
+    snmp::{SnmpResult, snmp_bulk_walk, snmp_bulk_walk_with_labels, snmp_get},
 };
 use log::{debug, trace};
 use regex::Regex;
@@ -241,62 +241,6 @@ fn compute_status(value: &f64, warn: &Option<String>, crit: &Option<String>) -> 
 }
 
 impl Command {
-    /// Sets the warning threshold for the metric identified by `name`
-    /// (matched against `threshold_suffix` in the compute config).
-    pub fn add_warning(&mut self, name: &str, value: String) {
-        if let Some(metric) =
-            self.compute
-                .metrics
-                .iter_mut()
-                .find(|metric| match &metric.threshold_suffix {
-                    Some(suffix) => suffix == name,
-                    None => false,
-                })
-        {
-            debug!("Adding warning to metric {}", metric.name);
-            metric.warning = Some(value);
-        } else if let Some(aggregations) = self.compute.aggregations.as_mut()
-            && let Some(metric) =
-                aggregations
-                    .iter_mut()
-                    .find(|metric| match &metric.threshold_suffix {
-                        Some(suffix) => suffix == name,
-                        None => false,
-                    })
-        {
-            debug!("Adding warning to aggregation metric {}", metric.name);
-            metric.warning = Some(value);
-        }
-    }
-
-    /// Sets the critical threshold for the metric identified by `name`
-    /// (matched against `threshold_suffix` in the compute config).
-    pub fn add_critical(&mut self, name: &str, value: String) {
-        if let Some(metric) =
-            self.compute
-                .metrics
-                .iter_mut()
-                .find(|metric| match &metric.threshold_suffix {
-                    Some(suffix) => suffix == name,
-                    None => false,
-                })
-        {
-            metric.critical = Some(value);
-            debug!("Adding critical to metric {}", metric.name);
-        } else if let Some(aggregations) = self.compute.aggregations.as_mut()
-            && let Some(metric) =
-                aggregations
-                    .iter_mut()
-                    .find(|metric| match &metric.threshold_suffix {
-                        Some(suffix) => suffix == name,
-                        None => false,
-                    })
-        {
-            debug!("Adding critical to aggregation metric {}", metric.name);
-            metric.critical = Some(value);
-        }
-    }
-
     /// Formats raw SNMP response for simple display
     fn format_raw_response(&self, collect: &[SnmpResult]) -> Result<CmdResult> {
         let mut lines = Vec::new();
@@ -381,7 +325,7 @@ impl Command {
         }
 
         if !to_get.is_empty() {
-            let r = snmp_bulk_get(target, version, community, 1, 1, &to_get, &get_name);
+            let r = snmp_get(target, version, community, &to_get, &get_name);
             collect.push(r?);
         }
         if collect.is_empty() {
@@ -519,7 +463,7 @@ impl Command {
                             continue;
                         }
                         // and now concatenate to form the full perfdata
-                        let name = format!("'{}#{}'", instance_name, metric.name);
+                        let name = format!("'{}#{}'", instance_name, metric.perfdata_name());
                         let current_status =
                             compute_status(item, &metric.warning, &metric.critical)?;
                         status = worst(status, current_status);
@@ -540,25 +484,27 @@ impl Command {
                     }
                 }
                 ExprResult::Number(s) => {
-                    let name = match &metric.prefix {
-                        Some(prefix) => {
-                            format!("{}#{}", prefix, metric.name)
-                        }
+                    let instance = match &metric.prefix {
+                        Some(prefix) => prefix.to_string(),
                         None => {
-                            let res = format!("{}#{}", idx, metric.name);
+                            let res = idx.to_string();
                             idx += 1;
                             res
                         }
                     };
+                    // filtered on the name of the collection, so that a filter given on
+                    // the command line does not depend on a renaming
+                    let filtered = format!("{}#{}", instance, metric.name);
                     if !re_in.is_empty() {
                         // If one filter is matched, we keep the metric
-                        if !re_in.iter().any(|re| re.is_match(&name)) {
+                        if !re_in.iter().any(|re| re.is_match(&filtered)) {
                             continue;
                         }
                     }
-                    if !re_out.is_empty() && re_out.iter().any(|re| re.is_match(&name)) {
+                    if !re_out.is_empty() && re_out.iter().any(|re| re.is_match(&filtered)) {
                         continue;
                     }
+                    let name = format!("{}#{}", instance, metric.perfdata_name());
                     let current_status = compute_status(s, &metric.warning, &metric.critical)?;
                     status = worst(status, current_status);
                     let w = metric.warning.as_deref();
@@ -689,10 +635,10 @@ impl Command {
                         for item in v {
                             let name = match &metric.prefix {
                                 Some(prefix) => {
-                                    format!("{:?}#{}", prefix, metric.name)
+                                    format!("{:?}#{}", prefix, metric.perfdata_name())
                                 }
                                 None => {
-                                    let res = format!("{}#{}", idx, metric.name);
+                                    let res = format!("{}#{}", idx, metric.perfdata_name());
                                     idx += 1;
                                     res
                                 }
@@ -717,7 +663,7 @@ impl Command {
                         }
                     }
                     ExprResult::Number(s) => {
-                        let name = &metric.name;
+                        let name = metric.perfdata_name();
                         let current_status = compute_status(s, &metric.warning, &metric.critical)?;
                         status = worst(status, current_status);
                         let w = metric.warning.as_deref();
@@ -758,18 +704,15 @@ impl Command {
         Ok(CmdResult { status, output })
     }
 
-    /// Lists all available metrics
+    /// Lists the SNMP queries and all available metrics
     pub fn list_counters(&self) {
+        println!("SNMP queries:");
+        for snmp in &self.collect.snmp {
+            println!("  {} {} (--oid-{})", snmp.name, snmp.oid, snmp.name);
+        }
         println!("Available metrics:");
-
-        if !self.compute.metrics.is_empty() {
-            for metric in &self.compute.metrics {
-                let suffix = metric.threshold_suffix.as_deref().unwrap_or("(no suffix)");
-                println!(
-                    "  {} (--warning-{}, --critical-{})",
-                    metric.name, suffix, suffix
-                );
-            }
+        for metric in &self.compute.metrics {
+            println!("  {}", counter_line(metric));
         }
 
         if let Some(aggregations) = self.compute.aggregations.as_ref()
@@ -777,14 +720,24 @@ impl Command {
         {
             println!("Aggregations:");
             for metric in aggregations {
-                let suffix = metric.threshold_suffix.as_deref().unwrap_or("(no suffix)");
-                println!(
-                    "  {} (--warning-{}, --critical-{})",
-                    metric.name, suffix, suffix
-                );
+                println!("  {}", counter_line(metric));
             }
         }
     }
+}
+
+/// Describes a metric or an aggregation for `--list-counters`: its name, the
+/// perfdata name given on the command line if any, and its threshold options.
+fn counter_line(metric: &Metric) -> String {
+    let suffix = metric.threshold_suffix.as_deref().unwrap_or("(no suffix)");
+    let renamed = match &metric.perfdata_name {
+        Some(perfdata_name) => format!(" [perfdata: {perfdata_name}]"),
+        None => String::new(),
+    };
+    format!(
+        "{}{renamed} (--warning-{suffix}, --critical-{suffix})",
+        metric.name
+    )
 }
 
 #[cfg(test)]

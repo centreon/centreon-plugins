@@ -77,19 +77,35 @@ pub struct Metric {
     pub uom: String,
     /// Optional expression for the minimum bound.
     pub min_expr: Option<String>,
-    /// Optional static minimum value.
+    /// Optional static minimum value, ignored when `min_expr` is set. Overriding it
+    /// from the command line removes `min_expr`.
     pub min: Option<f64>,
     /// Optional expression for the maximum bound.
     pub max_expr: Option<String>,
-    /// Optional static maximum value.
+    /// Optional static maximum value, ignored when `max_expr` is set. Overriding it
+    /// from the command line removes `max_expr`.
     pub max: Option<f64>,
-    /// Identifier used with `--warning-<suffix>` and `--critical-<suffix>` CLI flags.
+    /// Identifier used with `--warning-<suffix>` and `--critical-<suffix>` CLI flags,
+    /// and in the `--set compute.metrics[<suffix>].<field>` overrides.
     #[serde(rename = "threshold-suffix")]
     pub threshold_suffix: Option<String>,
     /// Warning threshold in Nagios format (e.g., `"10:20"`, `"@5:10"`).
     pub warning: Option<String>,
     /// Critical threshold in Nagios format.
     pub critical: Option<String>,
+    /// Name of the perfdata when overridden from the command line, written under
+    /// [`PERFDATA_NAME_KEY`](crate::overrides::PERFDATA_NAME_KEY): `name` keeps
+    /// identifying the metric, in the overrides as in the expressions.
+    #[serde(rename = "#perfdata_name")]
+    pub perfdata_name: Option<String>,
+}
+
+impl Metric {
+    /// Returns the name of the perfdata: the overridden one, or else `name`.
+    #[must_use]
+    pub fn perfdata_name(&self) -> &str {
+        self.perfdata_name.as_deref().unwrap_or(&self.name)
+    }
 }
 
 fn empty_string() -> String {

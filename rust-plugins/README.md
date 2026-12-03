@@ -1,88 +1,92 @@
 # centreon-plugin-rust-snmp
- 
+
 `centreon-plugin-rust-snmp` is a generic SNMP plugin written in Rust. It is currently in **beta**.
- 
+
 The binary itself contains no monitoring logic for a given device. It reads a JSON file, called a
 **collection**, which describes what to query, how to compute metrics and statuses, and how to
 format the output. Adding or changing a check therefore means editing a collection: no
 compilation is needed for that. Compiling is only needed to work on the engine itself.
- 
+
 User documentation:
- 
+
 - [Rust collections (how-to guide)](https://docs.centreon.com/pp/integrations/plugin-packs/getting-started/how-to-guides/rust-collections/)
 - [Generic SNMP (Rust) connector](https://docs.centreon.com/pp/integrations/plugin-packs/procedures/applications-protocol-snmp-rs/)
+
 # Prerequisites
- 
+
 To compile this project you have to install the Rust language. You can find
 the installation instructions [here](https://www.rust-lang.org/tools/install).
- 
+
 Once done, you can compile it by running:
- 
+
 ```bash
 cargo build
 ```
- 
+
 # Static linking
- 
+
 `cargo build` links the binary against the glibc of your own machine. If the binary is purposed to
 run on various distributions, a binary built against a recent glibc will fail to run on an older one.
 The CI therefore links statically against musl instead, and so should you if you plan to deploy the binary you compile on various platforms. The build command in that case is:
- 
+
 ```bash
 rustup target add x86_64-unknown-linux-musl
 cargo build --release --target x86_64-unknown-linux-musl
 ```
- 
+
 Use that command to reproduce a release binary locally. The CI fails the build if the produced
 binary still carries a dynamic dependency.
- 
+
 A statically linked musl binary does not use the glibc Name Service Switch (NSS). Host names are
 resolved by the musl resolver, which reads `/etc/hosts` and `/etc/resolv.conf` only, so the
 `nsswitch.conf` backends such as sssd, LDAP or mDNS are ignored, unlike with the Perl plugins.
 Targets given as IP addresses are unaffected, and so are host names resolvable through plain DNS.
- 
+
 # Running the plugin
- 
+
 From the sources:
- 
+
 ```bash
 cargo run -- -H localhost -v 2c -c public \
     --json rs-collections/applications-protocol-snmp/uptime.json
 ```
- 
+
 Once packaged, the binary is installed in `/usr/lib/centreon/plugins/` and the collections are
 shipped by dedicated packages (for example `centreon-plugin-applications-protocol-snmp-rs`) into
 `/usr/lib/centreon/plugins/rs-collections/<pack>/`:
- 
+
 ```bash
 /usr/lib/centreon/plugins/centreon-plugin-rust-snmp -H 10.0.0.1 -v 2c -c my-snmp-community \
     --json /usr/lib/centreon/plugins/rs-collections/applications-protocol-snmp/uptime.json
 ```
- 
+
 Useful options when writing or debugging a collection:
- 
-- `--check-format`: check the validity of the JSON file and exit
+
+- `--check-format`: check the validity of the JSON file and exit, with the monitoring exit
+  statuses: `0` valid, `1` valid with warnings, `2` invalid, `3` file not readable
 - `--check-response`: display the raw SNMP response
 - `--list-counters`: list all available metrics
 - `--help`: list all options
+
 # Collections
- 
+
 The collections maintained by Centreon are in the [`rs-collections/`](rs-collections/) directory,
 one subdirectory per pack.
- 
+
 The format is specified as a JSON schema:
 `https://centreon.github.io/centreon-plugins/rs-collections/snmp/v0/rs-collection.schema.json`.
 Referencing it in the `$schema` field enables completion and validation in most editors.
 The full description of the format is in the
 [how-to guide](https://docs.centreon.com/pp/integrations/plugin-packs/getting-started/how-to-guides/rust-collections/).
- 
+
 A collection describes three stages, run in this order:
- 
+
 1. `collect`: the SNMP queries sent to the device
 2. `compute`: the metrics and aggregations computed from the collected values
 3. `output`: how the result is displayed for each status
+
 Example, `rs-collections/applications-protocol-snmp/uptime.json`:
- 
+
 ```json
 {
   "$schema": "https://centreon.github.io/centreon-plugins/rs-collections/snmp/v0/rs-collection.schema.json",
@@ -117,12 +121,56 @@ Example, `rs-collections/applications-protocol-snmp/uptime.json`:
   }
 }
 ```
- 
+
 The `threshold-suffix` field defines the threshold options of the metric: here,
 `--warning-seconds` and `--critical-seconds`.
- 
+
 For a table (`"query": "Walk"`) with one metric per instance and an aggregation over all
 instances, see `rs-collections/applications-protocol-snmp/cpu.json`.
+
+## Adapting a collection from the command line
+
+A collection can be adapted for a single run without editing its file. A single generic
+collection can thus serve many services, each command passing its own OID, unit, output or
+thresholds, typically from service macros. For example, a collection reading one value, as the
+Perl `numeric-value` mode does:
+
+```bash
+centreon-plugin-rust-snmp -H 10.0.0.1 -c my-snmp-community --json numeric-value.json \
+    --oid-value=.1.3.6.1.4.1.4555.10.20.12.1.30000.27.1 \
+    --output-ok='OK: {value} kWh' \
+    --uom-value=kWh \
+    --name-value=power.energy.kilowatthour \
+    --warning-value=1000
+```
+
+Metrics and aggregations are designated by their `threshold-suffix`, SNMP queries by their
+`name`. `--list-counters` lists them.
+
+| Option                                      | Changes                                                                                    |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `--warning-<suffix>`, `--critical-<suffix>` | thresholds of a metric or an aggregation                                                   |
+| `--uom-<suffix>`                            | its unit                                                                                   |
+| `--min-<suffix>`, `--max-<suffix>`          | the bounds of its perfdata                                                                 |
+| `--name-<suffix>`                           | the name of its perfdata                                                                   |
+| `--oid-<name>`                              | the OID of an SNMP query                                                                   |
+| `--output-<field>`                          | a text of the output, such as `--output-ok`, `--output-critical` or `--output-detail-ok`   |
+| `--set <path>=<value>`                      | any of these fields, by its path in the collection: `--set 'compute.metrics[bytes].uom=B'` |
+
+`--help` lists the paths accepted by `--set`.
+
+- An empty value changes nothing, so that a command can pass a macro left empty.
+- Renaming a metric only changes the name of its perfdata: the other options keep designating it
+  by its suffix, and the output keeps referring to it by the name of the collection. A command
+  can thus offer `--name-value=$_SERVICEPERFNAME$ --uom-value=$_SERVICEUOM$` whether the name is
+  overridden or not. A name already used by another perfdata is refused.
+- When an option is given several times, the last one wins.
+- Values are checked: units, names, numbers, thresholds and OIDs must be valid, and output texts
+  cannot contain `|` or line breaks. What the collection computes (queries, expressions) cannot
+  be changed.
+- An option designating nothing is an error. So is a suffix shared by several elements, which
+  `--check-format` reports as a warning.
+- `--check-format` and `--list-counters` display the changes applied.
 
 # Development
 

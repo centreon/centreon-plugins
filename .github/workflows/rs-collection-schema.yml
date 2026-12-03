@@ -13,6 +13,12 @@ on:
       - '.github/scripts/validate-rs-collections.sh'
       - 'rust-plugins/schema/**'
       - 'rust-plugins/rs-collections/**'
+      # the collections are also checked by the plugin, whose checks can change
+      - 'rust-plugins/src/**'
+      - 'rust-plugins/build.rs'
+      - 'rust-plugins/Cargo.toml'
+      - 'rust-plugins/Cargo.lock'
+      - 'rust-plugins/rust-toolchain.toml'
   # .github/pages changes are published by pages.yml
   push:
     branches:
@@ -22,6 +28,12 @@ on:
       - '.github/scripts/validate-rs-collections.sh'
       - 'rust-plugins/schema/**'
       - 'rust-plugins/rs-collections/**'
+      # the collections are also checked by the plugin, whose checks can change
+      - 'rust-plugins/src/**'
+      - 'rust-plugins/build.rs'
+      - 'rust-plugins/Cargo.toml'
+      - 'rust-plugins/Cargo.lock'
+      - 'rust-plugins/rust-toolchain.toml'
 
 permissions:
   contents: read
@@ -67,7 +79,16 @@ jobs:
           check-jsonschema --check-metaschema "${schemas[@]}"
         shell: bash
 
-      - name: Validate every collection against the version it declares
+      # the validation builds the plugin to give it every collection with --check-format,
+      # with the stable toolchain pinned in rust-plugins/rust-toolchain.toml
+      - name: Install the pinned Rust toolchain
+        run: |
+          cd rust-plugins
+          rustup set profile minimal
+          rustup toolchain install
+        shell: bash
+
+      - name: Validate every collection against the version it declares and with the plugin
         run: .github/scripts/validate-rs-collections.sh
         shell: bash
 
