@@ -31,7 +31,7 @@ jobs:
     if: |
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
@@ -109,7 +109,7 @@ jobs:
     if: |
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       matrix_rpm: ${{ steps.generate.outputs.matrix_rpm }}
       matrix_deb: ${{ steps.generate.outputs.matrix_deb }}
@@ -156,7 +156,7 @@ jobs:
       needs.get-environment.outputs.stability != 'stable' &&
       needs.generate-matrices.outputs.rpm_distribs != '[]'
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       max-parallel: 50
@@ -235,7 +235,7 @@ jobs:
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable' &&
       needs.generate-matrices.outputs.rpm_distribs != '[]'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       matrix:
         distrib: ${{ fromJson(needs.generate-matrices.outputs.rpm_distribs) }}
@@ -262,7 +262,7 @@ jobs:
       needs.get-environment.outputs.stability != 'stable' &&
       needs.generate-matrices.outputs.rpm_distribs != '[]'
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       max-parallel: 1
       matrix:
@@ -403,7 +403,7 @@ jobs:
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable' &&
       needs.generate-matrices.outputs.deb_distribs != '[]'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       matrix:
         distrib: ${{ fromJson(needs.generate-matrices.outputs.deb_distribs) }}
@@ -429,7 +429,7 @@ jobs:
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable' &&
       needs.generate-matrices.outputs.deb_distribs != '[]'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       matrix:
         distrib: ${{ fromJson(needs.generate-matrices.outputs.deb_distribs) }}
@@ -461,47 +461,47 @@ jobs:
             image: almalinux:8
             distrib: el8
             arch: amd64
-            runner_name: ubuntu-24.04
+            runner_name: ubuntu-26.04
           - package_extension: rpm
             image: almalinux:9
             distrib: el9
             arch: amd64
-            runner_name: ubuntu-24.04
+            runner_name: ubuntu-26.04
           - package_extension: rpm
             image: almalinux:10
             distrib: el10
             arch: amd64
-            runner_name: ubuntu-24.04
+            runner_name: ubuntu-26.04
           - package_extension: deb
             image: debian:bookworm
             distrib: bookworm
             arch: amd64
-            runner_name: ubuntu-24.04
+            runner_name: ubuntu-26.04
           - package_extension: deb
             image: debian:trixie
             distrib: trixie
             arch: amd64
-            runner_name: ubuntu-24.04
+            runner_name: ubuntu-26.04
           - package_extension: deb
             image: ubuntu:jammy
             distrib: jammy
             arch: amd64
-            runner_name: ubuntu-24.04
+            runner_name: ubuntu-26.04
           - package_extension: deb
             image: ubuntu:noble
             distrib: noble
             arch: amd64
-            runner_name: ubuntu-24.04
+            runner_name: ubuntu-26.04
           - package_extension: deb
             image: debian:bookworm
             distrib: bookworm
             arch: arm64
-            runner_name: ubuntu-24.04-arm
+            runner_name: ubuntu-26.04-arm
           - package_extension: deb
             image: debian:trixie
             distrib: trixie
             arch: arm64
-            runner_name: ubuntu-24.04-arm
+            runner_name: ubuntu-26.04-arm
 
     runs-on: ${{ matrix.runner_name }}
     container:

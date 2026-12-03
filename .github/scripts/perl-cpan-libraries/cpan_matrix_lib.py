@@ -31,7 +31,7 @@ RPM_DEFAULTS = {
 }
 
 DEB_DEFAULTS = {
-    "runner_name": "ubuntu-24.04",
+    "runner_name": "ubuntu-26.04",
     "arch": "amd64",
     "deb_dependencies": "",
     "deb_provides": "",
@@ -62,7 +62,7 @@ DEB_BUILD_NAME_INCLUDES = [
         "package_extension": "deb",
         "image": "packaging:bookworm",
         "arch": "arm64",
-        "runner_name": "ubuntu-24.04-arm",
+        "runner_name": "ubuntu-26.04-arm",
     },
     {
         "build_name": "trixie-arm64",
@@ -70,7 +70,7 @@ DEB_BUILD_NAME_INCLUDES = [
         "package_extension": "deb",
         "image": "packaging:trixie",
         "arch": "arm64",
-        "runner_name": "ubuntu-24.04-arm",
+        "runner_name": "ubuntu-26.04-arm",
     },
 ]
 

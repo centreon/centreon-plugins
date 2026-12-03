@@ -42,7 +42,7 @@ jobs:
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable' &&
       ! cancelled()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     name: "Lint the generic plugins"
 
@@ -85,10 +85,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             arch: amd64
             target: x86_64-unknown-linux-musl
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-26.04-arm
             arch: arm64
             target: aarch64-unknown-linux-musl
     runs-on: ${{ matrix.runner }}
@@ -105,7 +105,7 @@ jobs:
 
       # The binary is built once per architecture and packaged for every supported distribution,
       # so it must not depend on the glibc of the runner: the oldest distribution we ship to (el8)
-      # provides glibc 2.28 while ubuntu-24.04 provides 2.39, and glibc offers no forward
+      # provides glibc 2.28 while the runner provides a much newer one, and glibc offers no forward
       # compatibility. Linking statically against musl removes the dependency on the system libc
       # entirely.
       # Each architecture is built natively rather than cross-compiled, because the default linker
@@ -153,7 +153,7 @@ jobs:
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable' &&
       ! cancelled()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
@@ -272,9 +272,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             arch: amd64
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-26.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
 
