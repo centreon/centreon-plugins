@@ -54,8 +54,8 @@ fi
 COLLECTIONS="${REPO_DIR}/rust-plugins/rs-collections/applications-protocol-snmp"
 PERL_PLUGIN="${WORK_DIR}/fatpack-src/build/centreon-plugin-Operatingsystems-Linux-Snmp/centreon_linux_snmp.pl"
 CONNECTOR='/usr/lib64/centreon-connector/centreon_connector_perl'
-# Checks sent to each connector session: the first one creates the state files,
-# the last one is measured
+# Checks sent to each connector session: the second one is measured, see
+# check_log
 CONNECTOR_CHECKS=3
 RUST_SNMP_ARGS='--hostname=127.0.0.1 --port=2024 --snmp-version=2c'
 PERL_SNMP_ARGS='--plugin=os::linux::snmp::plugin --hostname=127.0.0.1 --snmp-port=2024 --snmp-version=2c --snmp-timeout=1'
@@ -135,22 +135,38 @@ check_status() {
   fi
 }
 
-# Valgrind log of the last check child of the connector: the log files are
-# named <prefix>.<pid>.log, and the main process is the only one whose parent
-# has no log.
-# Usage: child_log <directory> <prefix>
-child_log() {
+# Valgrind log of the child that ran the second check of the connector session.
+# The log files are named <prefix>.<pid>.log. The check children are the
+# processes with a parent and no child among them: the main process is the only
+# one without a logged parent, and the process that holds the perl interpreter
+# (connector 26.10 on) has the check children. The first check may still pay
+# for some start-up work, and the connector kills the child of the last one
+# when it quits, before valgrind writes its counters.
+# Usage: check_log <directory> <prefix>
+check_log() {
   local dir="${1}" prefix="${2}"
-  local -a pids
+  local -a pids checks=()
+  local -A parent
   mapfile -t pids < <(printf '%s\n' "${dir}/${prefix}".*.log | sed -E 's/.*\.([0-9]+)\.log$/\1/' | sort -n)
-  local pid parent_pid last_child=''
+  local pid
   for pid in "${pids[@]}"; do
-    parent_pid="$(awk '/Parent PID:/ {print $NF}' "${dir}/${prefix}.${pid}.log")"
-    if [[ " ${pids[*]} " == *" ${parent_pid} "* ]]; then
-      last_child="${pid}"
+    parent[${pid}]="$(awk '/Parent PID:/ {print $NF; exit}' "${dir}/${prefix}.${pid}.log")"
+  done
+  for pid in "${pids[@]}"; do
+    if [[ -n "${parent[${parent[${pid}]}]+set}" && " ${parent[*]} " != *" ${pid} "* ]]; then
+      checks+=("${pid}")
     fi
   done
-  echo "${dir}/${prefix}.${last_child:?no child process in ${dir}}.log"
+  if ((${#checks[@]} < 2)); then
+    echo "fewer than 2 check children in ${dir}" >&2
+    return 1
+  fi
+  local log="${dir}/${prefix}.${checks[1]}.log"
+  if [[ ! -s "${log%.log}.out" ]]; then
+    echo "${log}: valgrind wrote no output, the check child did not end normally" >&2
+    return 1
+  fi
+  echo "${log}"
 }
 
 # Appends one CSV line per metric of a measurement
@@ -214,9 +230,10 @@ measure_standalone() {
     mapped_peak_bytes "${mapped_peak}" max_rss_kb "${rss_kb}" snmp_requests "${snmp_requests}"
 }
 
-# The connector compiles the plugin once, in its main process, on the first
-# check, then forks a child per check (child-max-reuse-script defaults to 1).
-# The metrics come from the last child.
+# The connector compiles the plugin once, on the first check, in the process
+# that holds the perl interpreter, then forks a child per check
+# (child-max-reuse-script defaults to 1). The metrics come from one of these
+# children, see check_log.
 measure_connector() {
   local target="${1}" scenario="${2}" rep="${3}" work="${4}"
   local command="${TARGETS[${target}]} ${SCENARIOS[${FAMILY[${target}]}:${scenario}]}"
@@ -248,7 +265,7 @@ measure_connector() {
     --log-file="${work}/callgrind.%p.log" --callgrind-out-file="${work}/callgrind.%p.out" \
     "${connector[@]}" || true
   local callgrind_log instructions allocations
-  callgrind_log="$(child_log "${work}" callgrind)"
+  callgrind_log="$(check_log "${work}" callgrind)"
   instructions="$(awk '/Collected :/ {print $NF}' "${callgrind_log}")"
   allocations="$(python3 -I "${SCRIPT_DIR}/callgrind_allocations.py" "${callgrind_log%.log}.out")"
 
@@ -257,7 +274,7 @@ measure_connector() {
     -- valgrind --tool=massif --pages-as-heap=yes \
     --log-file="${work}/massif.%p.log" --massif-out-file="${work}/massif.%p.out" "${connector[@]}" || true
   local massif_log mapped_peak
-  massif_log="$(child_log "${work}" massif)"
+  massif_log="$(check_log "${work}" massif)"
   mapped_peak="$(grep -oP 'mem_heap_B=\K[0-9]+' "${massif_log%.log}.out" | sort -n | tail -n 1)"
 
   record "${target}" "${scenario}" "${rep}" \
@@ -276,9 +293,21 @@ if [[ -n "${MISSING_GLIBC}" ]]; then
   exit 1
 fi
 
-# The community of a scenario is the path of its snmpwalk file under tests/
+# The community of a scenario is the path of its snmpwalk file under tests/.
+# snmpsim indexes every file of its data directory before it answers, which
+# takes minutes for the whole of tests/: it only gets the files of the
+# scenarios, under the same paths.
+SNMPSIM_DATA_DIR="${SNMPSIM_DIR}/data"
+for arguments in "${SCENARIOS[@]}"; do
+  if ! [[ "${arguments}" =~ --snmp-community=([^ ]+) ]]; then
+    echo "no --snmp-community in: ${arguments}" >&2
+    exit 1
+  fi
+  community="${BASH_REMATCH[1]}"
+  install -D -m 644 "${REPO_DIR}/tests/${community}.snmpwalk" "${SNMPSIM_DATA_DIR}/${community}.snmpwalk"
+done
 /opt/snmpsim/bin/snmpsim-command-responder --agent-udpv4-endpoint=127.0.0.1:2024 \
-  --data-dir="${REPO_DIR}/tests" --cache-dir="${SNMPSIM_DIR}" \
+  --data-dir="${SNMPSIM_DATA_DIR}" --cache-dir="${SNMPSIM_DIR}/cache" \
   --logging-method=file:"${SNMPSIM_DIR}/snmpsim.log" &
 SNMPSIM_PID=$!
 trap 'kill "${SNMPSIM_PID}"' EXIT

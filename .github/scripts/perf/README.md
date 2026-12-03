@@ -7,7 +7,7 @@ GitHub Pages, under `perf/`.
 
 ## What is measured
 
-There are four targets, in the same Debian bookworm container
+There are four targets, in the same Debian trixie container
 (`.github/docker/perf/Dockerfile`):
 
 - `rust-musl`: the rust plugin, static musl build, which is the build that ships
@@ -32,8 +32,9 @@ the load or the hardware of the machine:
 | `snmp_requests`     | strace (UDP datagrams sent)  | all              |
 | `max_rss_kb`        | GNU time, native run         | all, noisy (10%) |
 
-For the connector, the metrics come from the child process that runs the last
-check. Callgrind resets its counters when that child calls the plugin
+For the connector, the metrics come from the child process that runs the second
+of three checks: the connector kills the child of the last one when it quits.
+Callgrind resets its counters when that child calls the plugin
 (`--zero-before=Perl_call_pv`), because a forked child inherits the counters of
 its parent.
 
