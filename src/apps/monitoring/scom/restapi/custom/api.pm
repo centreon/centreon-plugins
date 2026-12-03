@@ -29,6 +29,7 @@ use centreon::plugins::http;
 use JSON::XS;
 use centreon::plugins::misc qw/is_empty/;
 use Digest::SHA qw(sha256_hex);
+use URI::Escape;
 
 sub new {
     my ($class, %options) = @_;
@@ -272,7 +273,7 @@ sub get_alerts_2019 {
         url_path        => '/OperationsManager/data/alert',
         header          => [
             'Cookie: ' . $SCOMSessionId . '; SCOM-CSRF-TOKEN=' . $CSRFToken,
-            'SCOM-CSRF-TOKEN: ' . $CSRFToken,
+            'SCOM-CSRF-TOKEN: ' . uri_unescape($CSRFToken),
             'Content-Type: application/json'
         ],
         query_form_post => $encoded,
@@ -291,7 +292,7 @@ sub get_alerts_2019 {
             url_path        => '/OperationsManager/data/alert',
             header          => [
                 'Cookie: ' . $SCOMSessionId . '; SCOM-CSRF-TOKEN=' . $CSRFToken,
-                'SCOM-CSRF-TOKEN: ' . $CSRFToken,
+                'SCOM-CSRF-TOKEN: ' . uri_unescape($CSRFToken),
                 'Content-Type: application/json'
             ],
             query_form_post => $encoded,
