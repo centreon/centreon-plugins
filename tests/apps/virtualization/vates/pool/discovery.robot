@@ -32,3 +32,6 @@ Discovery ${tc}
     ...    2
     ...    --filter-ha='true'
     ...    "discovered_items":1
+    ...    3
+    ...    --filter-ha='true'
+    ...    "pool_name":"vates".*"tags":\\\\[\\\\]

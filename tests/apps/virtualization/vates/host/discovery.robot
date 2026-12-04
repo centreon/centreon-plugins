@@ -30,3 +30,5 @@ Discovery ${tc}
     ...    "discovered_items":3
     ...    2    --filter-power-states=Running
     ...    "discovered_items":2
+    ...    3    --filter-power-states=Halted
+    ...    "host_name":"vates3".*"tags":\\\\[\\\\]
