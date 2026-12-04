@@ -9,7 +9,7 @@ priority: "optional"
 maintainer: "Centreon <contact@centreon.com>"
 description: |
   Openwsman library for packages dependent on openwsman.
-  Commit: @COMMIT_HASH@
+  Commit: ${COMMIT_HASH}
 homepage: "http://www.openwsman.org/"
 license: "BSD"
 

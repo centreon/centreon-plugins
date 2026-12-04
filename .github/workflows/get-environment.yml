@@ -38,7 +38,7 @@ on:
 
 jobs:
   get-environment:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       version: ${{ steps.get_version.outputs.version }}
       release: ${{ steps.get_release.outputs.release }}
@@ -208,9 +208,12 @@ jobs:
         name: Get nested pull request path
         id: pr_path
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
         with:
           script: |
-            const prPath = ['${{ github.head_ref }}', '${{ github.base_ref }}'];
+            const prPath = [process.env.HEAD_REF, process.env.BASE_REF];
 
             const result = await github.rest.pulls.list({
               owner: context.repo.owner,
@@ -235,6 +238,8 @@ jobs:
       - name: Get stability
         id: get_stability
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         with:
           script: |
             const getStability = (branchName) => {
@@ -253,7 +258,7 @@ jobs:
             if ('${{ steps.tag_context.outputs.is_release_tag }}' === 'true') {
               core.setOutput('stability', 'stable');
             } else {
-              core.setOutput('stability', getStability('${{ github.head_ref || github.ref_name }}'));
+              core.setOutput('stability', getStability(process.env.BRANCH_NAME));
             }
 
             let isTargetingFeatureBranch = false;
@@ -305,6 +310,8 @@ jobs:
       - name: Get version
         id: get_version
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         with:
           script: |
             const { execSync } = require('child_process');
@@ -352,7 +359,7 @@ jobs:
               console.log(`Stable version based on .version.plugins file will be: ${version}`)
 
             } else if ('${{ steps.get_stability.outputs.stability }}' === 'testing') {
-              const branchName = "${{ github.head_ref || github.ref_name }}";
+              const branchName = process.env.BRANCH_NAME;
               const matches = branchName.match(/^(?:release|hotfix)-(\d{8})$/);
               if (matches) {
                 version = matches[1];

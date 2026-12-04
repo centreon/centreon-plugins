@@ -61,7 +61,7 @@ jobs:
             distrib: noble
             package_extension: deb
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     container:
       image: ${{ vars.DOCKER_INTERNAL_REGISTRY_URL }}/${{ matrix.image }}:latest
@@ -120,20 +120,20 @@ jobs:
         shell: bash
 
       - name: Package
-        uses: ./.github/actions/package-nfpm
+        uses: centreon/github-actions/packaging/nfpm@packaging/v1
         with:
           nfpm_file_pattern: "dependencies/perl-keepass-reader/packaging/perl-keepass-reader.yaml"
           distrib: ${{ matrix.distrib }}
-          package_extension: ${{ matrix.package_extension }}
           version: "0.2"
           release: "3"
+          deb_release: ${{ contains(fromJSON('["unstable", "canary"]'), needs.get-environment.outputs.stability) && '3' || '1' }}
           arch: all
           commit_hash: ${{ github.sha }}
           cache_key: cache-${{ github.run_id }}-${{ matrix.package_extension }}-${{ env.module_name }}-${{ matrix.distrib }}
           rpm_gpg_key: ${{ secrets.RPM_GPG_SIGNING_KEY }}
           rpm_gpg_signing_key_id: ${{ secrets.RPM_GPG_SIGNING_KEY_ID }}
           rpm_gpg_signing_passphrase: ${{ secrets.RPM_GPG_SIGNING_PASSPHRASE }}
-          stability: ${{ needs.get-environment.outputs.stability }}
+          upload_artifacts: ${{ contains(github.event.pull_request.labels.*.name, 'upload-artifacts') }}
 
   deliver-packages-pulp:
     needs: [get-environment, package]

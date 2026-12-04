@@ -32,25 +32,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: alma8
             image: alma8
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: alma9
             image: alma9
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: alma10
             image: alma10
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: bookworm
             image: bookworm
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: trixie
             image: trixie
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: jammy
             image: jammy
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: noble
             image: noble
 
@@ -82,7 +82,7 @@ jobs:
           context: .
           build-args: "REGISTRY_URL=${{ vars.DOCKER_PROXY_REGISTRY_URL }}"
           pull: true
-          push: true
+          outputs: type=image,push=true,oci-mediatypes=true,compression=zstd,compression-level=9,force-compression=true
           tags: ${{ vars.DOCKER_INTERNAL_REGISTRY_URL }}/unit-tests-${{ matrix.image }}:latest
 
   set-skip-label:

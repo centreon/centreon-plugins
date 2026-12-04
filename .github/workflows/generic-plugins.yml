@@ -42,55 +42,36 @@ jobs:
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable' &&
       ! cancelled()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     name: "Lint the generic plugins"
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install pinned toolchain with fmt and clippy
-        run: |
-          rustup toolchain install 1.100 --profile minimal --component rustfmt,clippy
-          rustup default 1.100
-        shell: bash
-
-      # Fail fast when Cargo.lock does not match Cargo.toml, before any longer step: every later
-      # cargo command would otherwise silently rewrite the lockfile and build something else than
-      # what is committed.
-      - name: Check Cargo.lock is up to date
+      # The checks are defined once, in rust-plugins/scripts/check.sh, shared with the pre-commit
+      # hook. The stable toolchain and its components are read from rust-plugins/rust-toolchain.toml,
+      # and the nightly used for the formatting only from rust-plugins/rustfmt-toolchain.txt.
+      - name: Install pinned toolchains
         run: |
           cd rust-plugins
-          if ! cargo metadata --locked --format-version 1 > /dev/null; then
-            echo "::error file=rust-plugins/Cargo.lock::Cargo.lock is out of date with Cargo.toml: run 'cargo update --workspace' in rust-plugins and commit Cargo.lock"
-            exit 1
-          fi
+          rustup set profile minimal
+          rustup toolchain install
+          rustup toolchain install "$(< rustfmt-toolchain.txt)" --component rustfmt
         shell: bash
 
-      # rustfmt.toml uses options that are only available on the nightly channel (comment_width,
-      # wrap_comments, imports_granularity, trailing_comma): a stable rustfmt ignores them with a
-      # warning. Only the formatting runs on nightly, pinned to a date so that the result does not
-      # change from one run to the next; the build, clippy and the tests stay on the pinned stable.
-      # The nightly is named in rust-plugins/rustfmt-toolchain.txt, shared with the pre-commit hook
-      # and rust-plugins/scripts/check.sh.
-      - name: Install pinned nightly rustfmt
-        run: |
-          NIGHTLY_TOOLCHAIN="$(< rust-plugins/rustfmt-toolchain.txt)"
-          echo "NIGHTLY_TOOLCHAIN=${NIGHTLY_TOOLCHAIN}" >> "${GITHUB_ENV}"
-          rustup toolchain install "${NIGHTLY_TOOLCHAIN}" --profile minimal --component rustfmt
+      # Fail fast when Cargo.lock does not match Cargo.toml, before any longer step.
+      - name: Check Cargo.lock is up to date
+        run: rust-plugins/scripts/check.sh lock
         shell: bash
 
       - name: Check formatting
-        run: |
-          cd rust-plugins
-          cargo "+${NIGHTLY_TOOLCHAIN}" fmt --check
+        run: rust-plugins/scripts/check.sh fmt
         shell: bash
 
       - name: Clippy
-        run: |
-          cd rust-plugins
-          cargo clippy --all-targets --release -- -D warnings
+        run: rust-plugins/scripts/check.sh clippy
         shell: bash
 
   build:
@@ -104,10 +85,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             arch: amd64
             target: x86_64-unknown-linux-musl
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-26.04-arm
             arch: arm64
             target: aarch64-unknown-linux-musl
     runs-on: ${{ matrix.runner }}
@@ -118,17 +99,13 @@ jobs:
       - name: Checkout sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # --all-targets also builds the benches, which run once in test mode: criterion, a
-      # bench-only dev-dependency, is otherwise reported as an unused dependency.
       - name: Unit tests
-        run: |
-          cd rust-plugins
-          cargo test --all-targets
+        run: rust-plugins/scripts/check.sh test
         shell: bash
 
       # The binary is built once per architecture and packaged for every supported distribution,
       # so it must not depend on the glibc of the runner: the oldest distribution we ship to (el8)
-      # provides glibc 2.28 while ubuntu-24.04 provides 2.39, and glibc offers no forward
+      # provides glibc 2.28 while the runner provides a much newer one, and glibc offers no forward
       # compatibility. Linking statically against musl removes the dependency on the system libc
       # entirely.
       # Each architecture is built natively rather than cross-compiled, because the default linker
@@ -164,7 +141,7 @@ jobs:
       # Add to your PR the label upload-artifacts to get the binaries as artifacts
       - if: ${{ contains(github.event.pull_request.labels.*.name, 'upload-artifacts') }}
         name: Upload binary artifacts
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: binaries-${{ matrix.arch }}
           path: rust-plugins/target/release/centreon-plugin-rust-snmp
@@ -176,7 +153,7 @@ jobs:
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable' &&
       ! cancelled()
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
@@ -262,11 +239,10 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Build package
-        uses: ./.github/actions/package-nfpm
+        uses: centreon/github-actions/packaging/nfpm@packaging/v1
         with:
           nfpm_file_pattern: "rust-plugins/packaging/centreon-generic-plugins.yaml"
           distrib: ${{ matrix.distrib }}
-          package_extension: ${{ matrix.package_extension }}
           version: ${{ needs.get-environment.outputs.version }}
           release: 1
           arch: ${{ matrix.arch }}
@@ -275,7 +251,7 @@ jobs:
           rpm_gpg_key: ${{ secrets.RPM_GPG_SIGNING_KEY }}
           rpm_gpg_signing_key_id: ${{ secrets.RPM_GPG_SIGNING_KEY_ID }}
           rpm_gpg_signing_passphrase: ${{ secrets.RPM_GPG_SIGNING_PASSPHRASE }}
-          stability: ${{ needs.get-environment.outputs.stability }}
+          upload_artifacts: ${{ contains(github.event.pull_request.labels.*.name, 'upload-artifacts') }}
 
       # The architecture must be part of the key: two rows of the matrix share the same
       # distribution, and the cache silently keeps the first write on an existing key, which
@@ -296,9 +272,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             arch: amd64
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-26.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
 
@@ -337,7 +313,7 @@ jobs:
 
       - name: Upload logs as artifacts if tests failed
         if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-generic-plugins-log-${{ matrix.arch }}
           path: /tmp/robot-tests

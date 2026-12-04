@@ -32,82 +32,82 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-alma8
             image: packaging
             distrib: alma8
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-alma9
             image: packaging
             distrib: alma9
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-alma10
             image: packaging
             distrib: alma10
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-java-alma8
             image: packaging-java
             distrib: alma8
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-java-alma9
             image: packaging-java
             distrib: alma9
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-java-alma10
             image: packaging-java
             distrib: alma10
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-bookworm
             image: packaging
             distrib: bookworm
             arch: amd64
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-26.04-arm
             dockerfile: packaging-plugins-bookworm
             image: packaging
             distrib: bookworm
             arch: arm64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-trixie
             image: packaging
             distrib: trixie
             arch: amd64
-          - runner: ubuntu-24.04-arm
+          - runner: ubuntu-26.04-arm
             dockerfile: packaging-plugins-trixie
             image: packaging
             distrib: trixie
             arch: arm64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-java-bookworm
             image: packaging-java
             distrib: bookworm
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-java-trixie
             image: packaging-java
             distrib: trixie
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-jammy
             image: packaging
             distrib: jammy
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-java-jammy
             image: packaging-java
             distrib: jammy
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-noble
             image: packaging
             distrib: noble
             arch: amd64
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             dockerfile: packaging-plugins-java-noble
             image: packaging-java
             distrib: noble
@@ -155,7 +155,7 @@ jobs:
           context: .
           build-args: "REGISTRY_URL=${{ vars.DOCKER_PROXY_REGISTRY_URL }}"
           pull: true
-          push: true
+          outputs: type=image,push=true,oci-mediatypes=true,compression=zstd,compression-level=9,force-compression=true
           tags: ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ matrix.distrib }}-${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
 
@@ -164,7 +164,7 @@ jobs:
     if: |
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       matrix: ${{ steps.compute.outputs.matrix }}
     steps:
@@ -192,7 +192,7 @@ jobs:
     if: |
       needs.get-environment.outputs.skip_workflow == 'false' &&
       needs.get-environment.outputs.stability != 'stable'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       packages: write
     strategy:

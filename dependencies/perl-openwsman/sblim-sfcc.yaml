@@ -9,7 +9,7 @@ priority: "optional"
 maintainer: "Centreon <contact@centreon.com>"
 description: |
   Small Footprint CIM Client Library Runtime Libraries
-  Commit: @COMMIT_HASH@
+  Commit: ${COMMIT_HASH}
 homepage: "http://www.sblim.org"
 license: "EPL-1.0"
 
