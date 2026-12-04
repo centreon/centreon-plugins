@@ -1,6 +1,6 @@
 {
     "pkg_name": "centreon-plugin-Applications-Monitoring-Centreon-SQL-Metrics",
-    "pkg_summary": "Centreon Plugin",
+    "pkg_summary": "Centreon Plugin to monitor Centreon metrics using the SQL database",
     "plugin_name": "centreon_centreon_sql_metrics.pl",
     "files": [
         "centreon/plugins/script_simple.pm",
