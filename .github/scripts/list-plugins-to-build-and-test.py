@@ -29,7 +29,7 @@ POD_CODE = re.compile(r'[A-Z]<([^<>]*)>')
 
 def summary_from_pod(plugin_source):
     """First sentence of the PLUGIN DESCRIPTION POD section, as a one-line package summary."""
-    match = POD_DESCRIPTION.search(plugin_source)
+    match = POD_DESCRIPTION.search(plugin_source.replace("\r\n", "\n"))
     if not match:
         return ""
     text = " ".join(match.group(1).split())
