@@ -98,10 +98,14 @@ sub new {
     bless $self, $class;
 
     $options{options}->add_options(arguments => {
-        'include-host:s' => { name => 'include_host', default => '' },
-        'exclude-host:s' => { name => 'exclude_host', default => '' },
-        'filter-host:s'  => { name => 'filter_host' }, # legacy
-        'memory'         => { name => 'memory' }
+        'include-host:s'             => { name => 'include_host', default => '' },
+        'exclude-host:s'             => { name => 'exclude_host', default => '' },
+        'include-severity:s'         => { name => 'include_severity', default => '' },
+        'exclude-severity:s'         => { name => 'exclude_severity', default => '' },
+        'include-resolution-state:s' => { name => 'include_resolution_state', default => '' },
+        'exclude-resolution-state:s' => { name => 'exclude_resolution_state', default => '' },
+        'filter-host:s'              => { name => 'filter_host' }, # legacy
+        'memory'                     => { name => 'memory' }
     });
 
     $self->{statefile_cache} = centreon::plugins::statefile->new(%options);
@@ -146,6 +150,8 @@ sub manage_selection {
         }
 
         next if (is_excluded($results->{$alert_id}->{host}, $self->{option_results}->{include_host}, $self->{option_results}->{exclude_host}, output => $self->{output}));
+        next if (is_excluded($results->{$alert_id}->{resolutionstate}, $self->{option_results}->{include_resolution_state}, $self->{option_results}->{exclude_resolution_state}, output => $self->{output}));
+        next if (is_excluded($results->{$alert_id}->{severity}, $self->{option_results}->{include_severity}, $self->{option_results}->{exclude_severity}, output => $self->{output}));
 
         $self->{global}->{ $results->{$alert_id}->{resolutionstate} }++;
         $self->{alarms}->{global}->{alarm}->{$alert_id} = { %{$results->{$alert_id}} };
@@ -176,15 +182,31 @@ Check alerts.
 
 =item B<--include-host>
 
-Filter alerts to include according to hosts (can be a regexp).
+Filter alerts to include according to their hosts (can be a regexp).
 
 =item B<--exclude-host>
 
-Filter alerts to exclude according to their host (can be a regexp).
+Filter alerts to exclude according to their hosts (can be a regexp).
 
 =item B<--filter-host>
 
 DEPRECATED: use C<--include-host> instead.
+
+=item B<--include-severity>
+
+Filter alerts to include according to their severity (can be a regexp).
+
+=item B<--exclude-severity>
+
+Filter alerts to exclude according to their severity (can be a regexp).
+
+=item B<--include-resolution-state>
+
+Filter alerts to include according to their resolution state (can be a regexp).
+
+=item B<--exclude-resolution-state>
+
+Filter alerts to exclude according to their resolution state (can be a regexp).
 
 =item B<--warning-status>
 
