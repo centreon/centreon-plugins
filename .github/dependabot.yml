@@ -9,9 +9,9 @@ updates:
       - 'dependencies'
       - 'gha'
     ignore:
-      # Each tag triggers a /releases call that times out on this repo; drop once dependabot-core is fixed (CTOR-2721)
+      # Fully ignored: each tag checked triggers a /releases call that times out on this repo and the job is cancelled.
+      # Bump it by hand meanwhile. TODO(CTOR-2721): drop once dependabot-core is fixed.
       - dependency-name: 'shogo82148/actions-setup-perl'
-        versions: ['< 1.44.0']
 
   - package-ecosystem: npm
     directory: '/'
