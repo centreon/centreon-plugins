@@ -1,0 +1,72 @@
+#!/bin/sh
+
+cat<<EOF2
+{
+    "findings": [
+        {
+            "findingArn": "arn:aws:inspector2:eu-west-1:123456789012:finding/0001",
+            "severity": "CRITICAL",
+            "status": "ACTIVE",
+            "fixAvailable": "YES",
+            "resources": [
+                { "id": "i-0001", "type": "AWS_EC2_INSTANCE", "partition": "aws", "region": "eu-west-1", "tags": {} }
+            ]
+        },
+        {
+            "findingArn": "arn:aws:inspector2:eu-west-1:123456789012:finding/0002",
+            "severity": "CRITICAL",
+            "status": "ACTIVE",
+            "fixAvailable": "YES",
+            "resources": [
+                { "id": "i-0001", "type": "AWS_EC2_INSTANCE", "partition": "aws", "region": "eu-west-1" },
+                { "id": "arn:aws:lambda:eu-west-1:123456789012:function:my-function:\$LATEST", "type": "AWS_LAMBDA_FUNCTION", "partition": "aws", "region": "eu-west-1" }
+            ]
+        },
+        {
+            "findingArn": "arn:aws:inspector2:eu-west-1:123456789012:finding/0003",
+            "severity": "HIGH",
+            "status": "ACTIVE",
+            "fixAvailable": "YES",
+            "resources": [
+                { "id": "arn:aws:lambda:eu-west-1:123456789012:function:my-function:\$LATEST", "type": "AWS_LAMBDA_FUNCTION", "partition": "aws", "region": "eu-west-1" }
+            ]
+        },
+        {
+            "findingArn": "arn:aws:inspector2:eu-west-1:123456789012:finding/0004",
+            "severity": "MEDIUM",
+            "status": "ACTIVE",
+            "fixAvailable": "YES",
+            "resources": [
+                { "id": "i-0002", "type": "AWS_EC2_INSTANCE", "partition": "aws", "region": "eu-west-1", "tags": { "Name": "centreon2" } }
+            ]
+        },
+        {
+            "findingArn": "arn:aws:inspector2:eu-west-1:123456789012:finding/0005",
+            "severity": "INFORMATIONAL",
+            "status": "ACTIVE",
+            "fixAvailable": "YES",
+            "resources": [
+                { "id": "i-0002", "type": "AWS_EC2_INSTANCE", "partition": "aws", "region": "eu-west-1", "tags": { "Name": "centreon2" } }
+            ]
+        },
+        {
+            "findingArn": "arn:aws:inspector2:eu-west-1:123456789012:finding/0006",
+            "severity": "LOW",
+            "status": "ACTIVE",
+            "fixAvailable": "YES",
+            "resources": [
+                { "id": "i-0002", "type": "AWS_EC2_INSTANCE", "partition": "aws", "region": "eu-west-1", "tags": { "Name": "centreon2" } }
+            ]
+        },
+        {
+            "findingArn": "arn:aws:inspector2:eu-west-1:123456789012:finding/0007",
+            "severity": "UNTRIAGED",
+            "status": "ACTIVE",
+            "fixAvailable": "YES",
+            "resources": [
+                { "id": "i-0002", "type": "AWS_EC2_INSTANCE", "partition": "aws", "region": "eu-west-1", "tags": { "Name": "centreon2" } }
+            ]
+        }
+    ]
+}
+EOF2

@@ -1,0 +1,10 @@
+{
+    "pkg_name": "centreon-plugin-Cloud-Aws-Inspector-Api",
+    "pkg_summary": "Centreon Plugin to monitor Amazon AWS Inspector",
+    "plugin_name": "centreon_aws_inspector_api.pl",
+    "files": [
+        "centreon/plugins/script_custom.pm",
+        "cloud/aws/custom/awscli.pm",
+        "cloud/aws/inspector/"
+    ]
+}
