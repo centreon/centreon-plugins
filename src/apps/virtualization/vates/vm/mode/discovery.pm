@@ -80,22 +80,19 @@ sub run {
         }
         $vm_disco->{ip_addresses} = [];
         if (is_not_empty($vm->{addresses}) and ref $vm->{addresses} eq "HASH") {
-            while ( my ($k, $v) = each %{$vm->{addresses}} ) {
+            my ($first_ipv4, $first_ip);
+            # sort the keys (ex: 0/ipv4/0, 0/ipv6/0, 1/ipv4/0) so the output is the same on every run
+            foreach my $k (sort keys %{$vm->{addresses}}) {
+                my $v = $vm->{addresses}->{$k};
                 push(@{$vm_disco->{ip_addresses}}, $v);
-                if ($v eq "127.0.0.1" or $v eq "localhost") {
-                    next;
-                }
-                if (is_empty($vm_disco->{main_ip_address})) {
-                    $vm_disco->{main_ip_address} = $v;
-                    next;
-                }
-                # we priorise ipv4 over ipv6,
-                if ($k =~ /v4/){
-                    $vm_disco->{main_ip_address} = $v;
-                    next;
-                }
+                next if ($v eq "127.0.0.1" or $v eq "localhost");
+                $first_ip //= $v;
+                $first_ipv4 //= $v if ($k =~ /v4/);
             }
-
+            # we priorise ipv4 over ipv6
+            if (is_empty($vm_disco->{main_ip_address})) {
+                $vm_disco->{main_ip_address} = $first_ipv4 // $first_ip // '';
+            }
         }
         $vm_disco->{tags} = $options{custom}->clean_tags_array($vm->{tags});
 
