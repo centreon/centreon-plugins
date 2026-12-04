@@ -162,8 +162,10 @@ sub new {
 
 my $mapping_status = {
     0 => 'up',
-    1 => 'down',
-    2 => 'notInstalled'
+    1 => 'warning',
+    2 => 'error',
+    3 => 'notPresent',
+    6 => 'disconnected'
 };
 my $mapping_health = {
     0 => 'ok', 1 => 'degraded', 2 => 'fault', 3 => 'unknown', 4 => 'notAvailable'
@@ -247,17 +249,17 @@ Filter diagnostic information relating to SAS controller physical channels.
 
 =item B<--unknown-port-status>
 
-Define the conditions to match for the status to be UNKNOWN (default: '%{status} =~ /unknown/i').
+Define the conditions to match for the status to be UNKNOWN (default: '%{health} =~ /unknown/i').
 You can use the following variables: %{status}, %{health}, %{display}
 
 =item B<--warning-port-status>
 
-Define the conditions to match for the status to be WARNING (default: '%{status} =~ /degraded/i').
+Define the conditions to match for the status to be WARNING (default: '%{health} =~ /degraded/i').
 You can use the following variables: %{status}, %{health}, %{display}
 
 =item B<--critical-port-status>
 
-Define the conditions to match for the status to be CRITICAL (default: '%{status} =~ /fault/i').
+Define the conditions to match for the status to be CRITICAL (default: '%{health} =~ /fault/i').
 You can use the following variables: %{status}, %{health}, %{display}
 
 =item B<--warning-interface-disparity-errors>
