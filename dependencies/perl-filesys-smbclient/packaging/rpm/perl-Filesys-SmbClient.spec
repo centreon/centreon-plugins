@@ -1,6 +1,6 @@
 Name:		perl-Filesys-SmbClient
-Version:	4.0
-Release:	1%{?dist}
+Version:	%{pkg_version}
+Release:	%{pkg_release}%{?dist}
 Summary:	perl interface to access Samba filesystem with libsmclient.so
 Group:		Development/Libraries
 License:	Apache

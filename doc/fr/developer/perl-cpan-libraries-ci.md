@@ -35,6 +35,8 @@ flowchart TD
 
     TEST --> DP[deliver-packages-pulp\n8 distributions]
     DP --> SKIP[set-skip-label]
+    GEN --> CUSTOM[perl-filesys-smbclient\nperl-openwsman\nworkflows réutilisables]
+    CUSTOM --> SKIP
 
     style TRIGGER fill:#555,color:#fff
     style DEP fill:#7b1fa2,color:#fff
@@ -51,6 +53,7 @@ flowchart TD
     style TEST fill:#e65100,color:#fff
     style DP fill:#e65100,color:#fff
     style SKIP fill:#4a148c,color:#fff
+    style CUSTOM fill:#1b5e20,color:#fff
 ```
 
 ---
@@ -59,7 +62,7 @@ flowchart TD
 
 | Événement | Condition | Description |
 |---|---|---|
-| `pull_request` | Modification de `.github/workflows/perl-cpan-libraries.yml` ou de `.github/packaging/cpan-libraries.json` | Déclenché quand le workflow lui-même ou le catalogue de bibliothèques est modifié |
+| `pull_request` | Modification de `.github/workflows/perl-cpan-libraries.yml`, de `.github/packaging/cpan-libraries.json`, de `dependencies/perl-filesys-smbclient/**` ou de `dependencies/perl-openwsman/**` | Déclenché quand le workflow lui-même, le catalogue de bibliothèques ou les sources d'une bibliothèque personnalisée sont modifiés |
 | `push` | Branches `develop`, `master` + mêmes chemins | Déclenché après la fusion d'une modification du fichier workflow ou du catalogue |
 | `workflow_dispatch` | Déclenchement manuel (aucune entrée requise) | Exécution manuelle à tout moment |
 
@@ -118,6 +121,37 @@ La source de vérité unique pour toutes les bibliothèques CPAN à gérer est `
 | `deb.revision` | DEB | Révision du paquet |
 
 Une bibliothèque avec uniquement une clé `rpm` est construite pour les distributions RPM seulement, et inversement.
+
+### Bibliothèques personnalisées
+
+Les bibliothèques qui ne peuvent pas être construites depuis CPAN (sources modifiées, dépendances C) sont déclarées dans le tableau `custom_libraries`. Chacune est empaquetée par son propre workflow réutilisable, appelé par `perl-cpan-libraries` uniquement quand, pour au moins une distribution, sa version n'est ni dans les dépôts officiels (vérifiés par `check-official-repos`, version seule) ni dans le dépôt Pulp de Centreon (version et révision) :
+
+```json
+{
+  "custom_libraries": [
+    {
+      "name": "openwsman",
+      "workflow": "perl-openwsman",
+      "version": "2.7.2",
+      "revision": "6",
+      "rpm": { "package": "openwsman-perl" },
+      "deb": { "package": "libopenwsman-perl" }
+    }
+  ]
+}
+```
+
+| Champ | Description |
+|---|---|
+| `name` | Nom de la bibliothèque, utilisé dans les logs |
+| `workflow` | Workflow réutilisable (`.github/workflows/<workflow>.yml`) qui empaquette et livre la bibliothèque |
+| `version` | Version à construire, transmise au workflow |
+| `revision` | Révision du paquet à construire, transmise au workflow |
+| `rpm.package` / `deb.package` | Nom du paquet recherché dans les dépôts officiels et dans le dépôt Pulp de Centreon |
+| `deb.ignore_revision` | `"true"` pour ne comparer que la version (quand l'outil de build fixe lui-même la révision) |
+| `deb.release_revision` | Révision avec laquelle les paquets deb sont construits hors `unstable` et `canary` (par exemple `"1"` avec l'action nfpm partagée), comparée à la place de `revision` |
+
+> **Remarque :** incrémenter `version` ou `revision` pour reconstruire une bibliothèque personnalisée : une modification de ses sources seule déclenche le workflow, mais rien n'est reconstruit si la version attendue est déjà livrée.
 
 ---
 
@@ -191,7 +225,8 @@ Ces images contiennent les outils nécessaires pour construire des paquets (rpmb
 3. Génère deux matrices plates (sans produit croisé, `include` uniquement) :
    - `matrix_rpm` : une entrée par combinaison (bibliothèque, distribution RPM) à construire
    - `matrix_deb` : une entrée par combinaison (bibliothèque, cible DEB) à construire
-4. Supprime les artifacts de matrices partielles (nettoyage).
+4. Liste les bibliothèques personnalisées dans la sortie `custom_workflows`, avec leur version, leur révision, les distributions à construire (`distribs`) et le besoin de build (`build: "true"` quand au moins une distribution n'a la version attendue ni dans les dépôts officiels ni dans le dépôt Pulp de Centreon).
+5. Supprime les artifacts de matrices partielles (nettoyage).
 
 Chaque entrée de matrice porte tous les paramètres nécessaires au build : `name`, `distrib`, `image`, `version`, `rpm_dependencies`, `deb_dependencies`, `use_dh_make_perl`, etc.
 
@@ -265,6 +300,10 @@ Livre tous les paquets dans le dépôt Pulp de Centreon sous le module `perl-cpa
 **Conditions :**
 - `stability` est `testing` ou `unstable`, **OU** `stability == 'stable'` avec un événement `push` (pas `workflow_dispatch`)
 - Tous les jobs précédents ont réussi
+
+### `perl-filesys-smbclient` / `perl-openwsman`
+
+Appellent les workflows réutilisables des bibliothèques personnalisées, qui les empaquettent, les signent et les livrent dans Pulp. Chacun ne s'exécute que si `generate-matrices` indique `build: "true"` pour lui, ou en `stable` pour promouvoir ses paquets. Son job `get-matrices` ne garde que les distributions listées dans `distribs` : celles qui ont déjà la version ne sont ni construites ni livrées (en `stable`, toutes les distributions sont promues).
 
 ### `set-skip-label`
 
