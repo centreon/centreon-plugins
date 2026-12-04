@@ -1,6 +1,8 @@
 {
     "dependencies": [
         "libdatetime-perl",
-        "libtext-csv-perl"
+        "libtext-csv-perl",
+        "libnet-ssleay-perl",
+        "libmime-base64-perl"
     ]
 }
