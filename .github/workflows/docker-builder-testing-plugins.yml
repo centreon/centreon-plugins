@@ -118,7 +118,7 @@ jobs:
             "NODE_VERSION=24"
             "PNPM_VERSION=10.24.0"
           pull: true
-          outputs: type=image,push=true,oci-mediatypes=true,compression=zstd,force-compression=true
+          outputs: type=image,push=true,oci-mediatypes=true,compression=zstd,compression-level=9,force-compression=true
           tags: ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ matrix.distrib }}-${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
 
