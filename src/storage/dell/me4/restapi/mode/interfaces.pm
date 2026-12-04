@@ -249,17 +249,17 @@ Filter diagnostic information relating to SAS controller physical channels.
 
 =item B<--unknown-port-status>
 
-Define the conditions to match for the status to be UNKNOWN (default: '%{status} =~ /unknown/i').
+Define the conditions to match for the status to be UNKNOWN (default: '%{health} =~ /unknown/i').
 You can use the following variables: %{status}, %{health}, %{display}
 
 =item B<--warning-port-status>
 
-Define the conditions to match for the status to be WARNING (default: '%{status} =~ /degraded/i').
+Define the conditions to match for the status to be WARNING (default: '%{health} =~ /degraded/i').
 You can use the following variables: %{status}, %{health}, %{display}
 
 =item B<--critical-port-status>
 
-Define the conditions to match for the status to be CRITICAL (default: '%{status} =~ /fault/i').
+Define the conditions to match for the status to be CRITICAL (default: '%{health} =~ /fault/i').
 You can use the following variables: %{status}, %{health}, %{display}
 
 =item B<--warning-interface-disparity-errors>
