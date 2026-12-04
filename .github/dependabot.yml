@@ -8,6 +8,10 @@ updates:
     labels:
       - 'dependencies'
       - 'gha'
+    ignore:
+      # Each tag triggers a /releases call that times out on this repo; drop once dependabot-core is fixed (CTOR-2721)
+      - dependency-name: 'shogo82148/actions-setup-perl'
+        versions: ['< 1.44.0']
 
   - package-ecosystem: npm
     directory: '/'
