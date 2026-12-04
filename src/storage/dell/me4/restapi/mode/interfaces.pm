@@ -162,8 +162,10 @@ sub new {
 
 my $mapping_status = {
     0 => 'up',
-    1 => 'down',
-    2 => 'notInstalled'
+    1 => 'warning',
+    2 => 'error',
+    3 => 'notPresent',
+    6 => 'disconnected'
 };
 my $mapping_health = {
     0 => 'ok', 1 => 'degraded', 2 => 'fault', 3 => 'unknown', 4 => 'notAvailable'
