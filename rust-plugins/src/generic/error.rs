@@ -105,7 +105,20 @@ pub enum Error {
     ))]
     NoResponse { url: String },
 
-    #[snafu(display("Unsupported SNMP version '{}' (supported: 2c, 3)", version))]
+    #[snafu(display(
+        "The agent answered with the error {} on the variable {}",
+        status,
+        index
+    ))]
+    SnmpErrorStatus { status: String, index: u32 },
+
+    #[snafu(display(
+        "The agent holds none of the requested OIDs ({}). Note that SNMP v1 cannot carry 64-bit counters",
+        names
+    ))]
+    NoSuchName { names: String },
+
+    #[snafu(display("Unsupported SNMP version '{}' (supported: 1, 2c, 3)", version))]
     UnsupportedSnmpVersion { version: String },
 
     #[snafu(display("SNMPv3: {}", message))]

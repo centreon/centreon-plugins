@@ -120,9 +120,9 @@ fn push_override(overrides: &mut Vec<Override>, o: Result<Option<Override>, Erro
     }
 }
 
-/// Opens the session that matches the SNMP version: with SNMP v2c the SNMPv3 options are ignored,
-/// and with SNMPv3 the community is ignored, so that only the options of the selected version
-/// can fail.
+/// Opens the session that matches the SNMP version: with SNMP v1 and v2c the SNMPv3 options are
+/// ignored, and with SNMPv3 the community is ignored, so that only the options of the selected
+/// version can fail.
 ///
 /// # Errors
 /// Returns an error when the version is not supported, or when the SNMPv3 options are invalid.
@@ -139,6 +139,7 @@ fn open_session(
         .unwrap_or(version)
         .to_ascii_lowercase();
     match version.as_str() {
+        "1" => Ok(Session::v1(target, community)),
         "2" | "2c" => Ok(Session::v2c(target, community)),
         "3" => Ok(Session::v3(target, UsmUser::from_options(usm_options)?)),
         _ => Err(Error::UnsupportedSnmpVersion {
@@ -275,10 +276,10 @@ fn snmp_plugin() -> Result<(), Error> {
                         );
                         println!("  -p, --port <PORT>                SNMP port (default: 161)");
                         println!(
-                            "  -v, --snmp-version <VERSION>     SNMP version: 2c or 3 (default: 2c)"
+                            "  -v, --snmp-version <VERSION>     SNMP version: 1, 2c or 3 (default: 2c)"
                         );
                         println!(
-                            "  -c, --snmp-community <COMMUNITY> SNMP community, SNMP v2c only (default: public)"
+                            "  -c, --snmp-community <COMMUNITY> SNMP community, SNMP v1 and v2c only (default: public)"
                         );
                         println!(
                             "  -j, --json <FILE>                JSON command definition file (required)"

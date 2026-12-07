@@ -78,7 +78,12 @@ With SNMPv3, the options are the ones of the Perl plugins:
   `--securityengineid` the engine discovery is skipped).
 
 The SNMPv3 options are ignored when the SNMP version is not 3, and `--snmp-community` is ignored
-with SNMPv3. SNMP v1 is not supported yet.
+with SNMPv3.
+
+With SNMP v1 (`--snmp-version=1`), walks use GetNext requests instead of GetBulk ones, so they
+need one round trip per value. SNMP v1 cannot carry 64-bit counters: the OIDs of a `Get` query
+that the agent does not hold, 64-bit counters included, are left out as with SNMP v2c, and the
+plugin exits UNKNOWN when the agent holds none of them.
 
 Useful options when writing or debugging a collection:
 

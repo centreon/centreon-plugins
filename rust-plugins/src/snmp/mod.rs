@@ -18,7 +18,10 @@
 // limitations under the License.
 //
 
-//! SNMP protocol communication using bulk get/walk operations, with SNMPv2c or SNMPv3.
+//! SNMP protocol communication using get/walk operations, with SNMP v1, v2c or v3.
+//!
+//! SNMP v2c and v3 use GetBulk requests. SNMP v1 has none: it uses Get and GetNext requests,
+//! and an agent tells a missing OID, or the end of its MIB, with the noSuchName error.
 //!
 //! Provides functions to query SNMP agents via UDP, parse responses,
 //! and store results as vectors or scalars for metric computation.
@@ -44,7 +47,7 @@ use crate::{
     Error::InvalidOidParser,
     compute::ast::ExprResult,
     generic::error::{
-        Error::{EmptyResponse, InvalidSnmpValue},
+        Error::{EmptyResponse, InvalidSnmpValue, NoSuchName, SnmpErrorStatus},
         Result,
     },
 };
@@ -52,7 +55,7 @@ use log::warn;
 use rasn::types::ObjectIdentifier;
 use rasn_smi::v2::{ApplicationSyntax, ObjectSyntax, SimpleSyntax};
 use rasn_snmp::{
-    v2::{BulkPdu, GetBulkRequest, GetRequest, Pdu, Pdus, VarBind, VarBindValue},
+    v2::{BulkPdu, GetBulkRequest, GetNextRequest, GetRequest, Pdu, Pdus, VarBind, VarBindValue},
     v2c::Message,
     v3::VarBindValue::EndOfMibView,
 };
@@ -69,8 +72,16 @@ const UDP_BUFFER_SIZE: usize = 65_535;
 /// How long to wait for the agent to answer a request.
 const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1000);
 
+/// Max-repetitions of the GetBulk requests of a walk.
+const WALK_MAX_REPETITIONS: u32 = 10;
+
+/// Error status of an agent that does not hold an OID (RFC 1157 §4.1.2), or for SNMP v1 that
+/// reached the end of its MIB with a GetNext request.
+const NO_SUCH_NAME: u32 = 2;
+
 /// The SNMP version and its credentials. No `Debug`: the community is a credential.
 enum Protocol {
+    V1 { community: String },
     V2c { community: String },
     V3(Box<usm::V3Session>),
 }
@@ -83,6 +94,16 @@ pub struct Session {
 }
 
 impl Session {
+    /// A session with an SNMP v1 agent.
+    pub fn v1(target: &str, community: &str) -> Session {
+        Session {
+            target: target.to_string(),
+            protocol: Protocol::V1 {
+                community: community.to_string(),
+            },
+        }
+    }
+
     /// A session with an SNMPv2c agent.
     pub fn v2c(target: &str, community: &str) -> Session {
         Session {
@@ -103,10 +124,11 @@ impl Session {
 
     /// Sends a request PDU and returns the PDU of the response.
     fn request(&mut self, pdu: Pdus) -> Result<Pdus> {
+        let version = if self.is_v1() { 0 } else { 1 };
         match &mut self.protocol {
-            Protocol::V2c { community } => {
+            Protocol::V1 { community } | Protocol::V2c { community } => {
                 let message = Message {
-                    version: 1.into(),
+                    version: version.into(),
                     community: community.as_bytes().into(),
                     data: pdu,
                 };
@@ -118,6 +140,132 @@ impl Session {
             }
         }
     }
+
+    fn is_v1(&self) -> bool {
+        matches!(self.protocol, Protocol::V1 { .. })
+    }
+
+    /// Requests the OIDs that follow `oid`, for a walk: a GetBulk request, or a GetNext request
+    /// with SNMP v1.
+    ///
+    /// # Returns
+    /// The response, or `None` when an SNMP v1 agent tells it reached the end of its MIB.
+    fn walk_request(&mut self, oid: &[u32]) -> Result<Option<Pdus>> {
+        let variable_bindings = vec![VarBind {
+            name: ObjectIdentifier::new_unchecked(oid.to_vec().into()),
+            value: VarBindValue::Unspecified,
+        }];
+        if !self.is_v1() {
+            return self
+                .request(Pdus::GetBulkRequest(GetBulkRequest(BulkPdu {
+                    request_id: 1,
+                    non_repeaters: 0,
+                    max_repetitions: WALK_MAX_REPETITIONS,
+                    variable_bindings,
+                })))
+                .map(Some);
+        }
+        let response = self.request(Pdus::GetNextRequest(GetNextRequest(Pdu {
+            request_id: 1,
+            error_status: 0,
+            error_index: 0,
+            variable_bindings,
+        })))?;
+        match error_status(&response) {
+            Some((NO_SUCH_NAME, _)) => Ok(None),
+            Some((status, index)) => Err(SnmpErrorStatus {
+                status: error_status_name(status),
+                index,
+            }),
+            None => Ok(Some(response)),
+        }
+    }
+}
+
+/// The error status and index of a response, when the agent sent an error.
+fn error_status(pdu: &Pdus) -> Option<(u32, u32)> {
+    match pdu {
+        Pdus::Response(response) if response.0.error_status != 0 => {
+            Some((response.0.error_status, response.0.error_index))
+        }
+        _ => None,
+    }
+}
+
+/// The name of an SNMP error status (RFC 3416 §3).
+fn error_status_name(status: u32) -> String {
+    match status {
+        1 => "tooBig".to_string(),
+        NO_SUCH_NAME => "noSuchName".to_string(),
+        3 => "badValue".to_string(),
+        4 => "readOnly".to_string(),
+        5 => "genErr".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Retrieves the values of several OIDs with an SNMP v1 Get request.
+///
+/// An SNMP v1 agent fails the whole request with noSuchName when it does not hold one of the
+/// OIDs, a Counter64 value included: the OID is left out and the request sent again, so that it
+/// is ignored as an SNMP v2c agent would by answering noSuchObject. When the agent holds none
+/// of them, the request fails: there is nothing to compute.
+fn snmp_v1_get(session: &mut Session, oid_list: &[&str], names: &[&str]) -> Result<SnmpResult> {
+    let mut wanted = oid_list
+        .iter()
+        .zip(names)
+        .map(|(oid, name)| Ok((oid_to_vec(oid)?, *name)))
+        .collect::<Result<Vec<(Vec<u32>, &str)>>>()?;
+    let mut retval = SnmpResult::new(HashMap::new());
+    let mut missing = Vec::new();
+    while !wanted.is_empty() {
+        let variable_bindings = wanted
+            .iter()
+            .map(|(oid, _)| VarBind {
+                name: ObjectIdentifier::new_unchecked(oid.clone().into()),
+                value: VarBindValue::Unspecified,
+            })
+            .collect();
+        let response = session.request(Pdus::GetRequest(GetRequest(Pdu {
+            request_id: 1,
+            error_status: 0,
+            error_index: 0,
+            variable_bindings,
+        })))?;
+        match error_status(&response) {
+            None => {
+                let names: Vec<&str> = wanted.iter().map(|(_, name)| *name).collect();
+                retval.build_response_with_names(response, "", &names, false)?;
+                break;
+            }
+            Some((NO_SUCH_NAME, index)) if index >= 1 && index as usize <= wanted.len() => {
+                let (oid, name) = wanted.remove(index as usize - 1);
+                warn!(
+                    "'{}': the agent does not hold the OID {:?}, or it is a 64-bit counter, which SNMP v1 cannot carry",
+                    name, oid
+                );
+                missing.push(name);
+            }
+            Some((status, index)) => {
+                return Err(SnmpErrorStatus {
+                    status: error_status_name(status),
+                    index,
+                });
+            }
+        }
+    }
+    if wanted.is_empty() && !missing.is_empty() {
+        // In the order of the collection, whatever order the agent reported them in
+        let names = names
+            .iter()
+            .filter(|name| missing.contains(name))
+            .copied()
+            .collect::<Vec<&str>>();
+        return Err(NoSuchName {
+            names: names.join(", "),
+        });
+    }
+    Ok(retval)
 }
 
 /// The SNMP value type decoded from a single OID's response.
@@ -222,7 +370,7 @@ pub struct SnmpResult {
 ///
 /// Each OID is read as given: an OID that does not end with `.0`, such as a
 /// table cell, is read itself and not the one following it. An OID the agent
-/// does not hold is left out of the result.
+/// does not hold is left out of the result, with SNMP v1 too (see [`snmp_v1_get`]).
 ///
 /// # Arguments
 /// * `session` - The agent and the credentials
@@ -232,6 +380,9 @@ pub struct SnmpResult {
 /// # Returns
 /// An Result<[`SnmpResult`]> containing the retrieved values indexed by name, or an error
 pub fn snmp_get(session: &mut Session, oid_list: &[&str], names: &[&str]) -> Result<SnmpResult> {
+    if session.is_v1() {
+        return snmp_v1_get(session, oid_list, names);
+    }
     let mut variable_bindings = Vec::with_capacity(oid_list.len());
     for oid_str in oid_list {
         variable_bindings.push(VarBind {
@@ -256,11 +407,12 @@ pub fn snmp_get(session: &mut Session, oid_list: &[&str], names: &[&str]) -> Res
     Ok(retval)
 }
 
-/// Walks a subtree of OIDs using repeated bulk requests until the subtree is exhausted.
+/// Walks a subtree of OIDs using repeated bulk requests (GetNext requests with SNMP v1) until
+/// the subtree is exhausted.
 ///
 /// Continues retrieving values until the response leaves the requested
-/// subtree or the agent replies with `EndOfMibView`. Any transport failure
-/// (including a read timeout) is propagated as an `Err`, not a partial result.
+/// subtree or the agent replies with `EndOfMibView` (noSuchName with SNMP v1). Any transport
+/// failure (including a read timeout) is propagated as an `Err`, not a partial result.
 ///
 /// # Arguments
 /// * `session` - The agent and the credentials
@@ -276,21 +428,10 @@ pub fn snmp_bulk_walk(session: &mut Session, oid: &str, snmp_name: &str) -> Resu
         items: HashMap::new(),
         last_oid: Vec::new(),
     };
-    let request_id: i32 = 1;
     loop {
-        let variable_bindings = vec![VarBind {
-            name: ObjectIdentifier::new_unchecked(oid_tab.to_vec().into()),
-            value: VarBindValue::Unspecified,
-        }];
-
-        let pdu = BulkPdu {
-            request_id,
-            non_repeaters: 0,
-            max_repetitions: 10,
-            variable_bindings,
+        let Some(decoded) = session.walk_request(oid_tab)? else {
+            break;
         };
-
-        let decoded = session.request(Pdus::GetBulkRequest(GetBulkRequest(pdu)))?;
         let completed = retval.build_response(decoded, oid, snmp_name, true)?;
 
         if completed {
@@ -306,7 +447,7 @@ pub fn snmp_bulk_walk(session: &mut Session, oid: &str, snmp_name: &str) -> Resu
 /// Used for tabular SNMP data where the last segment of an OID identifies
 /// the column (labeled in the `labels` map), and values are organized per label.
 /// Like [`snmp_bulk_walk`], it stops once the response leaves the requested
-/// subtree or the agent replies with `EndOfMibView`.
+/// subtree or the agent tells it reached the end of its MIB.
 ///
 /// # Arguments
 /// * `session` - The agent and the credentials
@@ -328,23 +469,10 @@ pub fn snmp_bulk_walk_with_labels(
         items: HashMap::new(),
         last_oid: Vec::new(),
     };
-    let request_id: i32 = 1;
-
     loop {
-        let variable_bindings = vec![VarBind {
-            name: ObjectIdentifier::new_unchecked(oid_tab.to_vec().into()),
-            value: VarBindValue::Unspecified,
-        }];
-
-        let pdu = BulkPdu {
-            request_id,
-            non_repeaters: 0,
-            max_repetitions: 10,
-            variable_bindings,
+        let Some(decoded) = session.walk_request(oid_tab)? else {
+            break;
         };
-
-        let decoded = session.request(Pdus::GetBulkRequest(GetBulkRequest(pdu)))?;
-
         let completed = retval.build_response_with_labels(decoded, oid, snmp_name, labels, true)?;
         if completed {
             break;
@@ -665,24 +793,47 @@ mod tests {
         ("1.3.6.1.4.1.99999.1.2", 20),
     ];
 
+    /// Prefix of OIDs that the fake agent does not hold.
+    const MISSING_OID: &str = "1.3.6.1.4.1.99999.9";
+
     /// A fake SNMP agent: returns canned rows so that the request/response loops
     /// can be exercised without a real network. The scenario is picked purely
     /// from the request, so tests stay deterministic and safe to run in parallel.
+    /// With SNMP v1, it answers no GetBulk request, and tells a missing OID or the
+    /// end of the MIB with noSuchName, as a v1 agent does.
     pub(super) fn fake_snmp_agent(message: Message<Pdus>) -> Result<Message<Pdus>> {
-        let request = match message.data {
-            Pdus::GetRequest(GetRequest(pdu)) => return fake_get(pdu),
-            Pdus::GetBulkRequest(GetBulkRequest(pdu)) => pdu,
-            other => {
-                return Err(InvalidSnmpValue {
-                    detail: format!("the fake agent does not handle {:?}", other),
-                });
+        let v1 = message.version == 0.into();
+        let (request_id, requested_vbs, max_repetitions) = match message.data {
+            Pdus::GetRequest(GetRequest(request)) => return fake_get(request, &message.version),
+            Pdus::GetBulkRequest(GetBulkRequest(request)) if !v1 => (
+                request.request_id,
+                request.variable_bindings,
+                request.max_repetitions as i64,
+            ),
+            Pdus::GetNextRequest(GetNextRequest(request)) if v1 => {
+                (request.request_id, request.variable_bindings, 1)
             }
+            // A v1 agent does not answer a GetBulk request
+            _ => return Err(EmptyResponse {}),
         };
-        let requested_str = request.variable_bindings[0].name.to_string();
+        let requested_str = requested_vbs[0].name.to_string();
 
         if requested_str.starts_with(TRANSPORT_ERROR_OID) {
             return Err(EmptyResponse {});
         }
+
+        let response = |error_status: u32, error_index: u32, variable_bindings: Vec<VarBind>| {
+            Ok(Message {
+                version: message.version.clone(),
+                community: "public".as_bytes().into(),
+                data: Pdus::Response(Response(Pdu {
+                    request_id,
+                    error_status,
+                    error_index,
+                    variable_bindings,
+                })),
+            })
+        };
 
         let (table_prefix, table_len, out_of_subtree): (&str, i64, Option<(&str, i64)>) =
             if requested_str.starts_with(CPU_TABLE_OID) {
@@ -698,7 +849,6 @@ mod tests {
             };
 
         let requested = oid_to_vec(&requested_str)?;
-        let max_repetitions = request.max_repetitions as i64;
         let mut variable_bindings = vec![];
         for i in 1..=table_len {
             let oid = format!("{}.{}", table_prefix, i);
@@ -709,6 +859,9 @@ mod tests {
         if (variable_bindings.len() as i64) < max_repetitions {
             match out_of_subtree {
                 Some((oid, value)) => variable_bindings.push(integer_varbind(oid, value)),
+                // The end of the whole MIB, not just this subtree: v1 has no
+                // EndOfMibView and answers noSuchName instead
+                None if v1 => return response(NO_SUCH_NAME, 1, requested_vbs),
                 // A real agent fills unused repetitions with EndOfMibView once
                 // it reaches the end of its whole MIB, not just this subtree.
                 None => variable_bindings.push(VarBind {
@@ -718,42 +871,98 @@ mod tests {
             }
         }
 
-        Ok(Message {
-            version: 1.into(),
-            community: "public".as_bytes().into(),
-            data: Pdus::Response(Response(Pdu {
-                request_id: request.request_id,
-                error_status: 0,
-                error_index: 0,
-                variable_bindings,
-            })),
-        })
+        response(0, 0, variable_bindings)
+    }
+
+    fn session_v1() -> Session {
+        Session::v1("test:161", "public")
+    }
+
+    #[test]
+    fn snmp_v1_walks_with_getnext_until_the_end_of_the_mib() {
+        // one GetNext per row, the fake v1 agent answers no GetBulk
+        let result = snmp_bulk_walk(&mut session_v1(), CPU_TABLE_OID, "cpu").unwrap();
+        assert_eq!(
+            result.items.get("cpu").unwrap(),
+            &ExprResult::Vector((1..=CPU_TABLE_LEN).map(|i| (i * 10) as f64).collect())
+        );
+
+        // the end of the MIB is told with noSuchName
+        let mut labels = HashMap::new();
+        labels.insert("1".to_string(), "val".to_string());
+        let result =
+            snmp_bulk_walk_with_labels(&mut session_v1(), SHORT_TABLE_OID, "short", &labels)
+                .unwrap();
+        assert_eq!(
+            result.items.get("short.val").unwrap(),
+            &ExprResult::Vector(vec![10.0, 20.0])
+        );
+    }
+
+    #[test]
+    fn snmp_v1_get_leaves_out_the_oids_the_agent_does_not_hold() {
+        let missing = format!("{}.1.0", MISSING_OID);
+        let result = snmp_get(
+            &mut session_v1(),
+            &["1.3.6.1.2.1.1.3.0", missing.as_str(), "1.3.6.1.2.1.1.5.0"],
+            &["uptime", "missing", "name"],
+        )
+        .unwrap();
+        assert_eq!(
+            result.items.get("uptime").unwrap(),
+            &ExprResult::Vector(vec![100.0])
+        );
+        assert_eq!(
+            result.items.get("name").unwrap(),
+            &ExprResult::Vector(vec![200.0])
+        );
+        assert!(!result.items.contains_key("missing"));
+
+        // the agent holds none of them
+        let other = format!("{}.2.0", MISSING_OID);
+        let error = snmp_get(
+            &mut session_v1(),
+            &[missing.as_str(), other.as_str()],
+            &["first", "second"],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.contains("(first, second)"), "got: {}", error);
     }
 
     /// Answers a Get request as a real agent does: with the value of each OID
-    /// requested, as requested, or `noSuchObject` when it holds none.
-    fn fake_get(request: Pdu) -> Result<Message<Pdus>> {
+    /// requested, as requested, or `noSuchObject` when it does not hold it. An
+    /// SNMP v1 agent fails the whole request with noSuchName instead.
+    fn fake_get(request: Pdu, version: &Integer) -> Result<Message<Pdus>> {
         let mut variable_bindings = Vec::new();
-        for vb in &request.variable_bindings {
+        let mut error = (0, 0);
+        for (index, vb) in request.variable_bindings.iter().enumerate() {
             let oid = vb.name.to_string();
             if oid.starts_with(TRANSPORT_ERROR_OID) {
                 return Err(EmptyResponse {});
             }
             match GET_VALUES.iter().find(|(known, _)| *known == oid) {
                 Some((_, value)) => variable_bindings.push(integer_varbind(&oid, *value)),
+                None if *version == 0.into() => {
+                    error = (NO_SUCH_NAME, index as u32 + 1);
+                    break;
+                }
                 None => variable_bindings.push(VarBind {
                     name: vb.name.clone(),
                     value: VarBindValue::NoSuchObject,
                 }),
             }
         }
+        if error.0 != 0 {
+            variable_bindings = request.variable_bindings.clone();
+        }
         Ok(Message {
-            version: 1.into(),
+            version: version.clone(),
             community: "public".as_bytes().into(),
             data: Pdus::Response(Response(Pdu {
                 request_id: request.request_id,
-                error_status: 0,
-                error_index: 0,
+                error_status: error.0,
+                error_index: error.1,
                 variable_bindings,
             })),
         })
