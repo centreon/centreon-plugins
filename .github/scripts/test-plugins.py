@@ -119,7 +119,6 @@ def install_plugin(plugin, archi, build, logs_dir, dependencies=None):
         print(
             f"Unknown architecture, expected deb or rpm, got {archi}. Exiting.")
         exit(1)
-    command += " mon-217868-forced-failure-nonexistent-package"  # TEMP forced failure
     return run_install(command, archi, logs_dir)
 
 
