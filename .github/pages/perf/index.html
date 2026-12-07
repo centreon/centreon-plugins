@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Centreon Plugins — performance</title>
+  <style>
+    :root {
+      /* same light-only palette as the rest of the site */
+      color-scheme: light;
+      --bg: #ffffff;
+      --fg: #1a1a1a;
+      --muted: #5c5c5c;
+      --border: #e0e0e0;
+      --grid: #f0f0f0;
+      --accent: #0072ce;
+      --worse: #b3261e;
+      --better: #1e7b34;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 40px 16px;
+      background: var(--bg);
+      color: var(--fg);
+      font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    main { max-width: 64rem; margin: 0 auto; }
+    h1 { font-size: 1.75rem; margin: 0 0 .5rem; }
+    h2 { font-size: 1.15rem; margin: 2rem 0 .25rem; }
+    p.lead { color: var(--muted); margin: 0 0 1.5rem; max-width: 46rem; }
+    a { color: var(--accent); }
+    code { font-size: .9em; }
+    .controls {
+      display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-start;
+      padding: 1rem 1.25rem; border: 1px solid var(--border); border-radius: 8px;
+    }
+    .controls fieldset { border: 0; margin: 0; padding: 0; }
+    .controls legend { font-size: .8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: .25rem; }
+    .controls label { display: inline-flex; align-items: center; gap: .35rem; margin-right: .9rem; font-size: .95rem; cursor: pointer; }
+    select { font: inherit; padding: .2rem .4rem; }
+    .swatch { display: inline-block; width: 1.4rem; height: 0; border-top: 3px solid; }
+    .swatch.dashed { border-top-style: dashed; }
+    #check-help { color: var(--muted); font-size: .9rem; margin: .75rem 0 0; max-width: 46rem; }
+    .chart p.help { color: var(--muted); font-size: .85rem; margin: 0 0 .25rem; max-width: 46rem; }
+    .chart { position: relative; }
+    .chart svg { display: block; width: 100%; height: auto; outline: none; }
+    .chart svg:focus-visible { box-shadow: 0 0 0 2px var(--accent); border-radius: 4px; }
+    .chart .empty { color: var(--muted); font-size: .9rem; padding: 1rem 0; }
+    .axis text { fill: var(--muted); font-size: 11px; }
+    .tooltip {
+      position: absolute; z-index: 1; pointer-events: none; max-width: 22rem;
+      background: #fff; border: 1px solid var(--border); border-radius: 6px;
+      box-shadow: 0 4px 16px rgba(0,0,0,.12); padding: .5rem .7rem; font-size: .85rem; line-height: 1.4;
+    }
+    .tooltip .title { font-weight: 600; }
+    .tooltip .meta { color: var(--muted); }
+    .tooltip table { border-collapse: collapse; margin-top: .35rem; }
+    .tooltip td { padding: 0 .5rem 0 0; white-space: nowrap; }
+    .tooltip td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tooltip .hint { color: var(--muted); margin-top: .3rem; font-size: .8rem; }
+    .worse { color: var(--worse); }
+    .better { color: var(--better); }
+    .commits { width: 100%; border-collapse: collapse; font-size: .9rem; }
+    .commits th, .commits td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    .commits th { font-size: .8rem; color: var(--muted); font-weight: 600; }
+    .commits td.date { white-space: nowrap; }
+    .commits td.change { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .commits .env { display: inline-block; margin-top: .2rem; font-size: .8rem; color: var(--muted); }
+    .table-scroll { overflow-x: auto; }
+    footer { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); color: var(--muted); font-size: .875rem; }
+    #error { color: var(--worse); }
+    #preview { background: #fff8e1; border: 1px solid #f0d58c; border-radius: 8px; padding: .75rem 1rem; margin: 0 0 1.5rem; }
+    .commits tr.preview td { background: #fff8e1; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Centreon Plugins — performance</h1>
+    <p id="preview" hidden></p>
+    <p class="lead">
+      CPU and memory used by one check of the Linux SNMP plugin, for every measured commit of
+      <code>develop</code>, on fixed SNMP scenarios simulated by snmpsim. The values are counted
+      with Valgrind, so they do not depend on the load or the hardware of the CI runner: a change
+      of a fraction of a percent is a real change. Hover a chart to compare the targets on a
+      commit, click it to open the commit.
+    </p>
+
+    <div class="controls">
+      <fieldset>
+        <legend>Check</legend>
+        <select id="check" aria-label="Check"></select>
+      </fieldset>
+      <fieldset>
+        <legend>Scale</legend>
+        <label><input type="radio" name="scale" value="relative" checked> Change since first commit</label>
+        <label><input type="radio" name="scale" value="log"> Absolute (log)</label>
+      </fieldset>
+      <fieldset id="targets">
+        <legend>Targets</legend>
+      </fieldset>
+    </div>
+    <p id="check-help"></p>
+    <p id="error" hidden></p>
+
+    <div id="charts"></div>
+
+    <h2>Commits</h2>
+    <p class="lead">Newest first. The change is the largest one against the previous commit, over every metric and selected target of the selected check.</p>
+    <div class="table-scroll">
+      <table class="commits">
+        <thead><tr><th>Date</th><th>Commit</th><th>Title</th><th>Largest change</th></tr></thead>
+        <tbody id="commits"></tbody>
+      </table>
+    </div>
+
+    <footer>
+      <a href="../">Centreon Plugins on GitHub Pages</a> ·
+      <a href="data.json">Raw data</a>
+    </footer>
+  </main>
+
+  <div class="tooltip" id="tooltip" hidden></div>
+  <!-- filled by perf_history.py compare, for the preview of a pull request -->
+  <script id="embedded-history" type="application/json"></script>
+
+  <script>
+    "use strict";
+
+    const TARGETS = [
+      { id: "rust-musl", label: "Rust, musl (shipped)", color: "#0072b2", dashed: false },
+      { id: "rust-glibc", label: "Rust, glibc", color: "#56b4e9", dashed: false },
+      { id: "perl-connector", label: "Perl, through the connector", color: "#d55e00", dashed: true },
+      { id: "perl-fatpack", label: "Perl, fatpacked", color: "#e69f00", dashed: true },
+    ];
+    const SCENARIOS = [
+      { id: "linux-cpu", label: "Linux CPU usage",
+        help: "Average and per-core CPU usage of a Linux host. Rust: cpu.json collection. Perl: --mode=cpu of os::linux::snmp::plugin." },
+      { id: "linux-storage", label: "Linux storage usage",
+        help: "Usage of the 5 file systems of a Linux host. Rust: storage.json collection, memory and swap filtered out. Perl: --mode=storage of os::linux::snmp::plugin, whose default storage types are the same." },
+      { id: "linux-processcount", label: "Linux processes, with the memory and CPU of each one",
+        help: "The 84 running processes of a Linux host, with the memory and CPU of each one. Rust: processcount.json collection. Perl: --mode=processcount --memory --cpu of os::linux::snmp::plugin." },
+    ];
+    const METRICS = [
+      { id: "instructions", label: "Instructions per check", unit: "count",
+        help: "CPU instructions executed by one check. For the connector, the check runs in a child process forked from a process that compiled the plugin beforehand, a one-off cost that is not counted." },
+      { id: "heap_allocations", label: "Heap allocations per check", unit: "count",
+        help: "Calls to malloc and its variants during one check. Each one costs CPU time." },
+      { id: "heap_total_bytes", label: "Heap bytes allocated per check", unit: "bytes",
+        help: "Total of the bytes allocated during one check. Not measured on the musl build (static executable) and through the connector." },
+      { id: "heap_peak_bytes", label: "Heap peak", unit: "bytes",
+        help: "Largest heap size reached during one check. Not measured on the musl build (static executable) and through the connector." },
+      { id: "mapped_peak_bytes", label: "Mapped memory peak", unit: "bytes",
+        help: "Largest memory mapped by the process running the check, code excluded: heap, stacks, allocator arenas. For the connector, the forked child, which shares part of it with its parent." },
+      { id: "snmp_requests", label: "SNMP requests per check", unit: "count",
+        help: "UDP datagrams sent to the SNMP agent by one check. Each one costs a network round trip in production." },
+      { id: "max_rss_kb", label: "Maximum resident memory (RSS)", unit: "kib",
+        help: "Largest resident set size (RSS), the physical memory used, measured natively. It moves by up to 10% from one run to the next: prefer the mapped memory peak to spot a change. Through the connector, mostly the main process of the connector rather than one check." },
+    ];
+
+    const state = { history: null, scenario: "linux-cpu", scale: "relative", targets: new Set(TARGETS.map(t => t.id)) };
+    const tooltip = document.getElementById("tooltip");
+
+    function decimals(value) {
+      const magnitude = Math.abs(value);
+      return magnitude < 10 ? 2 : magnitude < 100 ? 1 : 0;
+    }
+
+    function formatValue(value, unit) {
+      if (value === undefined || value === null) return "–";
+      if (unit === "kib") { value *= 1024; unit = "bytes"; }
+      if (unit === "bytes") {
+        const units = ["B", "KiB", "MiB", "GiB"];
+        let i = 0;
+        while (Math.abs(value) >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+        return (i === 0 ? value.toFixed(0) : value.toFixed(decimals(value))) + " " + units[i];
+      }
+      const units = ["", " k", " M", " G"];
+      let i = 0;
+      while (Math.abs(value) >= 1000 && i < units.length - 1) { value /= 1000; i++; }
+      return (i === 0 ? value.toFixed(0) : value.toFixed(decimals(value))) + units[i];
+    }
+
+    function formatChange(ratio) {
+      if (ratio === null || !isFinite(ratio)) return "";
+      const percent = ratio * 100;
+      const text = (percent > 0 ? "+" : percent < 0 ? "−" : "±") + Math.abs(percent).toFixed(Math.abs(percent) < 10 ? 2 : 1) + " %";
+      const cls = percent >= 0.5 ? "worse" : percent <= -0.5 ? "better" : "";
+      return h("span", { class: cls }, text);
+    }
+
+    // Builds an element without parsing any HTML: strings become text nodes,
+    // so the commit titles of the history never turn into markup
+    function h(tag, attributes = {}, ...children) {
+      const element = document.createElement(tag);
+      for (const [key, value] of Object.entries(attributes)) {
+        if (value !== null && value !== undefined) element.setAttribute(key, value);
+      }
+      element.append(...children.flat().filter(child => child !== null && child !== undefined && child !== ""));
+      return element;
+    }
+
+    // Only web URLs are followed: a javascript: URL would run in the page
+    function safeUrl(url) {
+      try {
+        const parsed = new URL(url, window.location.href);
+        return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function link(url, ...children) {
+      const href = safeUrl(url);
+      return href ? h("a", { href }, ...children) : h("span", {}, ...children);
+    }
+
+    function openUrl(url) {
+      const href = safeUrl(url);
+      if (href) window.open(href, "_blank", "noopener");
+    }
+
+    function swatch(target) {
+      const element = h("span", { class: target.dashed ? "swatch dashed" : "swatch" });
+      element.style.borderColor = target.color;
+      return element;
+    }
+
+    function shortDate(iso) { return iso.slice(0, 10); }
+
+    // The preview of a pull request ends with the merge commit GitHub builds for
+    // it, which is named after the pull request
+    function commitLabel(entry) {
+      return entry.preview ? `PR #${entry.commit.pull_request}` : entry.commit.sha.slice(0, 7);
+    }
+
+    function valueOf(entry, target, scenario, metric) {
+      return entry.results[`${target}/${scenario}/${metric}`];
+    }
+
+    // Indexes of the entries whose environment differs from the previous one:
+    // their values may move without the code being the cause
+    function environmentChanges(entries) {
+      const changes = new Set();
+      for (let i = 1; i < entries.length; i++) {
+        if (JSON.stringify(entries[i].environment) !== JSON.stringify(entries[i - 1].environment)) changes.add(i);
+      }
+      return changes;
+    }
+
+    function describeEnvironmentChange(previous, current) {
+      return Object.keys(current)
+        .filter(key => previous[key] !== current[key])
+        .map(key => `${key} ${previous[key] ?? "?"} → ${current[key]}`)
+        .join(", ");
+    }
+
+    function svgElement(name, attributes, parent) {
+      const element = document.createElementNS("http://www.w3.org/2000/svg", name);
+      for (const [key, value] of Object.entries(attributes)) element.setAttribute(key, value);
+      if (parent) parent.appendChild(element);
+      return element;
+    }
+
+    function niceTicks(min, max, count) {
+      const span = max - min || Math.abs(max) || 1;
+      const step = Math.pow(10, Math.floor(Math.log10(span / count)));
+      const factor = [1, 2, 5, 10].find(f => span / (step * f) <= count) || 10;
+      const tick = step * factor;
+      const ticks = [];
+      for (let value = Math.ceil(min / tick) * tick; value <= max + tick / 1e6; value += tick) ticks.push(value);
+      return ticks;
+    }
+
+    function logTicks(min, max) {
+      const ticks = [];
+      for (let power = Math.floor(Math.log10(min)); power <= Math.ceil(Math.log10(max)); power++) {
+        for (const factor of [1, 2, 5]) {
+          const value = factor * Math.pow(10, power);
+          if (value >= min && value <= max) ticks.push(value);
+        }
+      }
+      return ticks.length >= 2 ? ticks : [min, max];
+    }
+
+    function renderChart(container, scenario, metric, entries, envChanges) {
+      const targets = TARGETS.filter(t => state.targets.has(t.id));
+      const relative = state.scale === "relative";
+
+      const series = targets.map(target => {
+        let base = null;
+        const points = [];
+        entries.forEach((entry, index) => {
+          const raw = valueOf(entry, target.id, scenario.id, metric.id);
+          if (raw === undefined) return;
+          if (base === null) base = raw;
+          points.push({ index, raw, y: relative ? (base ? raw / base - 1 : 0) * 100 : raw });
+        });
+        return { target, points };
+      }).filter(s => s.points.length > 0);
+
+      const section = document.createElement("section");
+      section.className = "chart";
+      section.append(h("h2", {}, metric.label), h("p", { class: "help" }, metric.help));
+      container.appendChild(section);
+      if (series.length === 0) {
+        section.append(h("p", { class: "empty" }, `No ${metric.label.toLowerCase()} measured for the selected targets on this check.`));
+        return;
+      }
+
+      const width = Math.max(320, section.clientWidth || 800);
+      const height = Math.round(Math.min(280, Math.max(200, width * 0.3)));
+      const margin = { top: 12, right: 32, bottom: 34, left: 64 };
+      const plotWidth = width - margin.left - margin.right;
+      const plotHeight = height - margin.top - margin.bottom;
+
+      const values = series.flatMap(s => s.points.map(p => p.y));
+      let yMin = Math.min(...values), yMax = Math.max(...values);
+      let toY;
+      let ticks;
+      if (relative || yMin <= 0) {
+        if (relative) { yMin = Math.min(yMin, 0); yMax = Math.max(yMax, 0); }
+        const pad = (yMax - yMin) * 0.1 || 1;
+        yMin -= pad; yMax += pad;
+        toY = v => margin.top + plotHeight * (1 - (v - yMin) / (yMax - yMin));
+        ticks = niceTicks(yMin, yMax, 5);
+      } else {
+        yMin /= 1.6; yMax *= 1.6;
+        const lo = Math.log10(yMin), hi = Math.log10(yMax);
+        toY = v => margin.top + plotHeight * (1 - (Math.log10(v) - lo) / (hi - lo));
+        ticks = logTicks(yMin, yMax);
+      }
+      const count = entries.length;
+      const toX = index => margin.left + (count === 1 ? plotWidth / 2 : plotWidth * index / (count - 1));
+
+      const svg = svgElement("svg", {
+        viewBox: `0 0 ${width} ${height}`, role: "img", tabindex: "0",
+        "aria-label": `${metric.label}, ${scenario.label}: use the left and right arrow keys to go through the commits, Enter to open one`,
+      }, section);
+
+      const axis = svgElement("g", { class: "axis" }, svg);
+      for (const tick of ticks) {
+        const y = toY(tick);
+        svgElement("line", { x1: margin.left, x2: width - margin.right, y1: y, y2: y, stroke: tick === 0 && relative ? "#bdbdbd" : "var(--grid)" }, axis);
+        const label = svgElement("text", { x: margin.left - 8, y: y + 4, "text-anchor": "end" }, axis);
+        label.textContent = relative ? `${tick > 0 ? "+" : ""}${+tick.toFixed(2)} %` : formatValue(tick, metric.unit);
+      }
+      // a label every few commits, so that they never overlap
+      const labelEvery = Math.max(1, Math.ceil(count / Math.max(1, Math.floor(plotWidth / 70))));
+      entries.forEach((entry, index) => {
+        if (index % labelEvery !== 0 && index !== count - 1) return;
+        const label = svgElement("text", { x: toX(index), y: height - margin.bottom + 18, "text-anchor": "middle" }, axis);
+        label.textContent = commitLabel(entry);
+      });
+
+      for (const index of envChanges) {
+        const x = (toX(index - 1) + toX(index)) / 2;
+        svgElement("line", { x1: x, x2: x, y1: margin.top, y2: margin.top + plotHeight, stroke: "#9e9e9e", "stroke-dasharray": "2 4" }, svg);
+      }
+
+      const guide = svgElement("line", { y1: margin.top, y2: margin.top + plotHeight, stroke: "#9e9e9e", visibility: "hidden" }, svg);
+
+      for (const { target, points } of series) {
+        const path = points.map((p, i) => `${i ? "L" : "M"}${toX(p.index).toFixed(1)},${toY(p.y).toFixed(1)}`).join("");
+        svgElement("path", { d: path, fill: "none", stroke: target.color, "stroke-width": 2, "stroke-dasharray": target.dashed ? "6 4" : "none" }, svg);
+        for (const p of points) {
+          if (entries[p.index].preview) {
+            svgElement("circle", { cx: toX(p.index), cy: toY(p.y), r: 5, fill: "#fff", stroke: target.color, "stroke-width": 2.5 }, svg);
+          } else {
+            svgElement("circle", { cx: toX(p.index), cy: toY(p.y), r: count > 60 ? 2 : 3.5, fill: target.color }, svg);
+          }
+        }
+      }
+
+      let current = null;
+      function show(index, clientX, clientY) {
+        current = index;
+        const entry = entries[index];
+        const previous = index > 0 ? entries[index - 1] : null;
+        guide.setAttribute("x1", toX(index));
+        guide.setAttribute("x2", toX(index));
+        guide.setAttribute("visibility", "visible");
+        const rows = series.map(({ target }) => {
+          const value = valueOf(entry, target.id, scenario.id, metric.id);
+          const before = previous ? valueOf(previous, target.id, scenario.id, metric.id) : undefined;
+          const change = value !== undefined && before ? formatChange(value / before - 1) : "";
+          return h("tr", {},
+            h("td", {}, swatch(target), " ", target.label),
+            h("td", { class: "num" }, formatValue(value, metric.unit)),
+            h("td", { class: "num" }, change));
+        });
+        const pr = entry.commit.pull_request && !entry.preview ? ` · #${entry.commit.pull_request}` : "";
+        tooltip.replaceChildren(
+          h("div", { class: "title" }, entry.commit.title),
+          h("div", { class: "meta" }, `${commitLabel(entry)} · ${shortDate(entry.commit.date)}${pr}`),
+          ...(envChanges.has(index) ? [h("div", { class: "meta" }, `Environment changed: ${describeEnvironmentChange(previous.environment, entry.environment)}`)] : []),
+          h("table", {}, h("tbody", {}, rows)),
+          h("div", { class: "hint" }, `${previous ? "Change against the previous commit. " : ""}Click to open the ${entry.preview ? "pull request" : "commit"}.`));
+        tooltip.hidden = false;
+        const box = tooltip.getBoundingClientRect();
+        let left = clientX + 14, top = clientY + 14;
+        if (left + box.width > window.innerWidth - 8) left = clientX - box.width - 14;
+        if (top + box.height > window.innerHeight - 8) top = clientY - box.height - 14;
+        tooltip.style.left = `${Math.max(8, left) + window.scrollX}px`;
+        tooltip.style.top = `${Math.max(8, top) + window.scrollY}px`;
+      }
+      function hide() {
+        current = null;
+        guide.setAttribute("visibility", "hidden");
+        tooltip.hidden = true;
+      }
+      function indexAt(clientX) {
+        const box = svg.getBoundingClientRect();
+        const x = (clientX - box.left) * width / box.width;
+        if (count === 1) return 0;
+        return Math.min(count - 1, Math.max(0, Math.round((x - margin.left) / plotWidth * (count - 1))));
+      }
+      svg.addEventListener("mousemove", event => show(indexAt(event.clientX), event.clientX, event.clientY));
+      svg.addEventListener("mouseleave", hide);
+      svg.addEventListener("click", event => openUrl(entries[indexAt(event.clientX)].commit.url));
+      svg.addEventListener("blur", hide);
+      svg.addEventListener("keydown", event => {
+        let index = current;
+        if (event.key === "ArrowRight") index = current === null ? count - 1 : Math.min(count - 1, current + 1);
+        else if (event.key === "ArrowLeft") index = current === null ? count - 1 : Math.max(0, current - 1);
+        else if (event.key === "Enter" && current !== null) { openUrl(entries[current].commit.url); return; }
+        else if (event.key === "Escape") { hide(); return; }
+        else return;
+        event.preventDefault();
+        const box = svg.getBoundingClientRect();
+        show(index, box.left + toX(index) * box.width / width, box.top + box.height / 3);
+      });
+    }
+
+    function renderCommits(entries, envChanges) {
+      const scenario = SCENARIOS.find(s => s.id === state.scenario);
+      const rows = entries.map((entry, index) => {
+        let largest = null, where = "";
+        if (index > 0) {
+          for (const target of TARGETS.filter(t => state.targets.has(t.id))) {
+            for (const metric of METRICS) {
+              const value = valueOf(entry, target.id, scenario.id, metric.id);
+              const before = valueOf(entries[index - 1], target.id, scenario.id, metric.id);
+              if (value === undefined || !before) continue;
+              const ratio = value / before - 1;
+              if (largest === null || Math.abs(ratio) > Math.abs(largest)) { largest = ratio; where = `${target.id}, ${metric.label.toLowerCase()}`; }
+            }
+          }
+        }
+        const sha = entry.commit.sha;
+        const pr = entry.commit.pull_request && !entry.preview
+          ? [" ", link(`${state.history.repository}/pull/${entry.commit.pull_request}`, `#${entry.commit.pull_request}`)] : [];
+        const env = envChanges.has(index)
+          ? [h("br"), h("span", { class: "env" }, `Environment changed: ${describeEnvironmentChange(entries[index - 1].environment, entry.environment)}`)] : [];
+        const change = largest === null ? ["–"] : [formatChange(largest), " ", h("span", { class: "env" }, where)];
+        const commit = entry.preview
+          ? [link(entry.commit.url, `PR #${entry.commit.pull_request}`)]
+          : [link(entry.commit.url, h("code", {}, sha.slice(0, 7))), ...pr];
+        return h("tr", { class: entry.preview ? "preview" : null },
+          h("td", { class: "date" }, shortDate(entry.commit.date)),
+          h("td", {}, commit),
+          h("td", {}, entry.commit.title, env),
+          h("td", { class: "change" }, change));
+      });
+      document.getElementById("commits").replaceChildren(...rows.reverse());
+    }
+
+    function renderPreview(entries) {
+      const last = entries[entries.length - 1];
+      const element = document.getElementById("preview");
+      if (!last || !last.preview) return;
+      const base = entries.length > 1 ? entries[entries.length - 2] : null;
+      element.replaceChildren(
+        "Preview of pull request ", link(last.commit.url, `#${last.commit.pull_request}`),
+        `, ${last.commit.title}. Its last point, circled, is the pull request merged into develop, `,
+        ...(base
+          ? ["after ", h("code", {}, base.commit.sha.slice(0, 7)), ", the last measured commit of develop it is based on."]
+          : ["with no measured commit of develop to compare with."]),
+        " Nothing of it is published.");
+      element.hidden = false;
+    }
+
+    function render() {
+      const entries = state.history.entries;
+      renderPreview(entries);
+      const envChanges = environmentChanges(entries);
+      const container = document.getElementById("charts");
+      container.replaceChildren();
+      tooltip.hidden = true;
+      const scenario = SCENARIOS.find(s => s.id === state.scenario);
+      document.getElementById("check-help").textContent = scenario.help;
+      for (const metric of METRICS) renderChart(container, scenario, metric, entries, envChanges);
+      renderCommits(entries, envChanges);
+    }
+
+    function setUpControls() {
+      const select = document.getElementById("check");
+      for (const scenario of SCENARIOS) select.add(new Option(scenario.label, scenario.id));
+      select.value = state.scenario;
+      select.addEventListener("change", () => { state.scenario = select.value; render(); });
+      for (const radio of document.querySelectorAll('input[name="scale"]')) {
+        radio.addEventListener("change", () => { state.scale = radio.value; render(); });
+      }
+      const fieldset = document.getElementById("targets");
+      for (const target of TARGETS) {
+        const checkbox = h("input", { type: "checkbox", value: target.id, checked: "" });
+        const label = h("label", {}, checkbox, " ", swatch(target), " ", target.label);
+        checkbox.addEventListener("change", event => {
+          if (event.target.checked) state.targets.add(target.id); else state.targets.delete(target.id);
+          render();
+        });
+        fieldset.appendChild(label);
+      }
+      let resizeTimer;
+      window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+    }
+
+    function loadHistory() {
+      const embedded = document.getElementById("embedded-history").textContent.trim();
+      if (embedded) return Promise.resolve(JSON.parse(embedded));
+      return fetch("data.json", { cache: "no-cache" })
+        .then(response => { if (!response.ok) throw new Error(`data.json: HTTP ${response.status}`); return response.json(); });
+    }
+
+    setUpControls();
+    loadHistory()
+      .then(history => { state.history = history; render(); })
+      .catch(error => {
+        const element = document.getElementById("error");
+        element.textContent = `Could not load the measurements: ${error.message}`;
+        element.hidden = false;
+      });
+  </script>
+</body>
+</html>

@@ -1,0 +1,230 @@
+name: perf
+
+# Measures the CPU and memory used by one check of the Linux SNMP plugin, rust
+# and perl:
+#   - on every commit of develop that can change them, and publishes the
+#     history as charts on GitHub Pages (perf/)
+#   - on the pull requests that can change them, and compares them with the
+#     published history: a report in the job summary, and a preview of the
+#     charts in the perf-report artifact. Nothing is published.
+#
+# The values are counted with valgrind (instructions, allocations, mapped
+# memory), so they do not depend on the load or the hardware of the runner. See
+# .github/scripts/perf/README.md.
+
+on:
+  # The paths that can change the measurements are listed once, in the changes
+  # job: a paths filter here would need the list twice
+  push:
+    branches:
+      - develop
+  pull_request:
+  # Measures a past commit of develop, to fill the history
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Commit of develop to measure (default: the head of the branch)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      # the files of a pull request come from the API
+      pull-requests: read
+    outputs:
+      # a dispatch always measures. The page alone is measured on a pull
+      # request, for its preview, but not on develop: pages.yml publishes it.
+      measure: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.perf == 'true' || (github.event_name == 'pull_request' && steps.filter.outputs.page == 'true') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # on develop, compares with the commit before the push
+      - if: github.event_name != 'workflow_dispatch'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            perf:
+              - 'rust-plugins/src/**'
+              - 'rust-plugins/Cargo.toml'
+              - 'rust-plugins/Cargo.lock'
+              - 'rust-plugins/rust-toolchain.toml'
+              - 'rust-plugins/rs-collections/applications-protocol-snmp/cpu.json'
+              - 'rust-plugins/rs-collections/applications-protocol-snmp/storage.json'
+              - 'rust-plugins/rs-collections/applications-protocol-snmp/processcount.json'
+              - 'src/centreon/plugins/**'
+              - 'src/centreon_plugins.pl'
+              - 'src/snmp_standard/mode/cpu.pm'
+              - 'src/snmp_standard/mode/storage.pm'
+              - 'src/snmp_standard/mode/processcount.pm'
+              - 'src/os/linux/snmp/**'
+              - 'packaging/centreon-plugin-Operatingsystems-Linux-Snmp/**'
+              - 'tests/os/linux/snmp/linux.snmpwalk'
+              - 'tests/os/linux/snmp/network-interfaces.snmpwalk'
+              - '.github/scripts/fatpack-plugins.pl'
+              - '.github/scripts/perf/**'
+              - '.github/docker/perf/**'
+              - '.github/workflows/perf.yml'
+            page:
+              - '.github/pages/perf/**'
+
+  measure:
+    needs: [changes]
+    # the history only follows develop: a run from another branch would mix
+    # commits that never landed in it
+    if: |
+      needs.changes.outputs.measure == 'true' &&
+      (github.event_name == 'pull_request' || github.ref == 'refs/heads/develop')
+    runs-on: ubuntu-26.04
+    # about 10 minutes: build, image, measurement
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    # measurements of different commits of develop are independent: they may
+    # run side by side, only the publication is serialized (pages.yml). A new
+    # push to a pull request replaces the measurement of the previous one.
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.event.pull_request.number || inputs.sha || github.sha }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      # a pull request is measured merged into develop, as it would land. The
+      # whole history is fetched, to find the last measured commit of develop
+      # the pull request is based on.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the commit is on develop
+        if: inputs.sha != ''
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! git merge-base --is-ancestor "${SHA}" origin/develop; then
+            echo "::error::${SHA} is not a commit of develop"
+            exit 1
+          fi
+        shell: bash
+
+      - name: Install the build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools \
+            libapp-fatpacker-perl libfile-copy-recursive-perl libjson-perl
+          cd rust-plugins
+          rustup set profile minimal
+          rustup toolchain install
+          rustup target add x86_64-unknown-linux-musl
+        shell: bash
+
+      - name: Build the targets
+        run: .github/scripts/perf/prepare.sh
+        shell: bash
+
+      # a single repetition: the valgrind counts are deterministic to a
+      # fraction of a percent
+      - name: Measure
+        run: .github/scripts/perf/run.sh 1
+        shell: bash
+
+      - name: Build the history entry
+        env:
+          SHA: ${{ inputs.sha || github.sha }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pull_request=()
+          if [[ -n "${PR_NUMBER}" ]]; then
+            pull_request=(--pull-request "${PR_NUMBER}" --title "${PR_TITLE}")
+          fi
+          python3 -I .github/scripts/perf/perf_history.py entry \
+            --runs perf-work/out/runs.csv --environment perf-work/out/environment.json \
+            --repository-dir . --repository-url "${REPOSITORY_URL}" \
+            --sha "${SHA}" --output perf-work/out/entry.json "${pull_request[@]}"
+        shell: bash
+
+      - if: github.event_name != 'pull_request'
+        name: Summarize the measurements
+        run: |
+          {
+            echo '```'
+            cat perf-work/out/summary.txt
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+        shell: bash
+
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-entry
+          path: perf-work/out/entry.json
+          # only read by the publish job of the same run
+          retention-days: 1
+
+      # Same download as pages.yml, which explains the query string. Without a
+      # published history, the report says there is nothing to compare with.
+      # The github.io URL needs no API call, which can fail on its own, and
+      # redirects to the custom domain of the site if it ever gets one.
+      - if: github.event_name == 'pull_request'
+        name: Download the published performance history
+        run: |
+          mkdir -p perf-work/history
+          page_url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}"
+          status="$(curl --silent --show-error --location --retry 3 --output perf-work/history/data.json \
+            --write-out '%{http_code}' "${page_url}/perf/data.json?nocache=${GITHUB_RUN_ID}")"
+          case "${status}" in
+            200) ;;
+            404) rm perf-work/history/data.json; echo "::warning::no published performance history to compare with" ;;
+            *) echo "::error::could not download the performance history (HTTP ${status})"; exit 1 ;;
+          esac
+        shell: bash
+
+      # the first parent of the merge commit is develop as the pull request
+      # was merged into it
+      - if: github.event_name == 'pull_request'
+        name: Compare with develop
+        run: |
+          python3 -I .github/scripts/perf/perf_history.py compare \
+            --history perf-work/history/data.json --entry perf-work/out/entry.json \
+            --repository-dir . --base HEAD^1 --page .github/pages/perf/index.html \
+            --report perf-work/report.md --preview-dir perf-work/perf-report
+          cat perf-work/report.md >> "${GITHUB_STEP_SUMMARY}"
+        shell: bash
+
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-report
+          path: perf-work/perf-report
+          # read by the reviewers of the pull request, who may come back to it
+          # days later
+          retention-days: 7
+
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-raw
+          path: perf-work/out
+          retention-days: 1
+
+  publish:
+    needs: [measure]
+    if: github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      actions: read
+    uses: ./.github/workflows/pages.yml
+    with:
+      perf-entry: perf-entry

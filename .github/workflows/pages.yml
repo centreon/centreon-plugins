@@ -1,0 +1,153 @@
+name: pages
+
+# Builds and deploys the whole GitHub Pages site. A deployment replaces the
+# site entirely, so every workflow that publishes a part of it calls this one,
+# which rebuilds every part:
+#   /                         schema reference of the rust collections
+#                             (rs-collection-schema.yml)
+#   /perf/                    performance charts (perf.yml)
+#
+# The performance history (perf/data.json) lives in the published site itself:
+# it is downloaded from the live site, the new entry is added to it, and it is
+# deployed again. Each run also keeps it as an artifact, to restore it should a
+# deployment go wrong.
+
+on:
+  # A change of the pages themselves is published without measuring anything
+  push:
+    branches:
+      - develop
+    paths:
+      - '.github/pages/**'
+      - '.github/workflows/pages.yml'
+  workflow_call:
+    inputs:
+      perf-entry:
+        description: 'Name of the artifact holding the entry.json to add to the performance history'
+        required: false
+        type: string
+        default: ''
+  # Republishes the site as it is, for instance to restore the history:
+  # download the perf-history artifact of a run, then dispatch with its run id
+  workflow_dispatch:
+    inputs:
+      restore-history-from-run:
+        description: 'Id of the run whose perf-history artifact replaces the published history'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  SCHEMA_DIR: rust-plugins/schema
+  JSON_SCHEMA_FOR_HUMANS_VERSION: '1.5.1'
+
+jobs:
+  publish:
+    # the github-pages environment only accepts deployments from develop
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+      # restore-history-from-run downloads an artifact of another run
+      actions: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # a Pages deployment must never be cancelled halfway through, and two
+    # deployments must not read and write the history at the same time
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install json-schema-for-humans
+        run: pip install "json-schema-for-humans==$JSON_SCHEMA_FOR_HUMANS_VERSION"
+        shell: bash
+
+      - name: Build the schema reference
+        run: .github/scripts/build-schema-doc.sh "$SCHEMA_DIR" site
+        shell: bash
+
+      - id: page
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - if: inputs.restore-history-from-run != ''
+        name: Restore the performance history from a previous run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: perf-history
+          path: perf-history
+          run-id: ${{ inputs.restore-history-from-run }}
+          github-token: ${{ github.token }}
+
+      # The query string bypasses the cache of the Pages CDN, which would
+      # otherwise serve a history up to 10 minutes old and lose the entries
+      # published in between. Only a missing file (404) starts a new history:
+      # any other failure stops the deployment rather than erase the history.
+      - if: inputs.restore-history-from-run == ''
+        name: Download the published performance history
+        env:
+          PAGE_URL: ${{ steps.page.outputs.base_url }}
+        run: |
+          mkdir -p perf-history
+          status="$(curl --silent --show-error --location --retry 3 --output perf-history/data.json \
+            --write-out '%{http_code}' "${PAGE_URL}/perf/data.json?nocache=${GITHUB_RUN_ID}")"
+          case "${status}" in
+            200) python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["entries"]), "entries")' perf-history/data.json ;;
+            404) rm perf-history/data.json; echo "::warning::no published performance history: starting a new one" ;;
+            *) echo "::error::could not download the performance history (HTTP ${status})"; exit 1 ;;
+          esac
+        shell: bash
+
+      - if: inputs.perf-entry != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.perf-entry }}
+          path: perf-entry
+
+      - if: inputs.perf-entry != ''
+        name: Add the new entry to the performance history
+        env:
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          python3 -I .github/scripts/perf/perf_history.py merge \
+            --history perf-history/data.json --entry perf-entry/entry.json \
+            --repository-url "${REPOSITORY_URL}"
+        shell: bash
+
+      - name: Add the performance page
+        run: |
+          mkdir -p site/perf
+          cp .github/pages/perf/index.html site/perf/
+          if [[ -f perf-history/data.json ]]; then
+            cp perf-history/data.json site/perf/
+          fi
+        shell: bash
+
+      - if: hashFiles('perf-history/data.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-history
+          path: perf-history/data.json
+          # backup of the published history, restorable with
+          # restore-history-from-run: long enough to notice a broken history
+          retention-days: 90
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
