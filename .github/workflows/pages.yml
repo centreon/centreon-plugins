@@ -101,7 +101,7 @@ jobs:
           PAGE_URL: ${{ steps.page.outputs.base_url }}
         run: |
           mkdir -p perf-history
-          status="$(curl --silent --show-error --location --output perf-history/data.json \
+          status="$(curl --silent --show-error --location --retry 3 --output perf-history/data.json \
             --write-out '%{http_code}' "${PAGE_URL}/perf/data.json?nocache=${GITHUB_RUN_ID}")"
           case "${status}" in
             200) python3 -I -c 'import json, sys; print(len(json.load(open(sys.argv[1]))["entries"]), "entries")' perf-history/data.json ;;
