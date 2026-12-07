@@ -56,7 +56,6 @@ runs:
         perl C:\Strawberry\perl\bin\cpanm --notest ^
           Authen::NTLM ^
           Date::Manip ^
-          DateTime ^
           Email::Send::SMTP::Gmail ^
           HTTP::ProxyPAC ^
           IO::Socket::SSL ^
