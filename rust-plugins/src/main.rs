@@ -53,6 +53,10 @@ use lexopt::Arg;
 use log::trace;
 use overrides::Override;
 use serde_json::Value;
+use snmp::{
+    Session,
+    usm::{UsmOptions, UsmUser},
+};
 use std::fs;
 
 /// Deserializes a collection document into a [`Command`].
@@ -116,6 +120,33 @@ fn push_override(overrides: &mut Vec<Override>, o: Result<Option<Override>, Erro
     }
 }
 
+/// Opens the session that matches the SNMP version: with SNMP v2c the SNMPv3 options are ignored,
+/// and with SNMPv3 the community is ignored, so that only the options of the selected version
+/// can fail.
+///
+/// # Errors
+/// Returns an error when the version is not supported, or when the SNMPv3 options are invalid.
+fn open_session(
+    target: &str,
+    snmp_version: &str,
+    community: &str,
+    usm_options: &UsmOptions,
+) -> Result<Session, Error> {
+    // As in the Perl plugins, the version may be prefixed with 'v' and '2' means '2c'
+    let version = snmp_version.trim();
+    let version = version
+        .strip_prefix(['v', 'V'])
+        .unwrap_or(version)
+        .to_ascii_lowercase();
+    match version.as_str() {
+        "2" | "2c" => Ok(Session::v2c(target, community)),
+        "3" => Ok(Session::v3(target, UsmUser::from_options(usm_options)?)),
+        _ => Err(Error::UnsupportedSnmpVersion {
+            version: snmp_version.to_string(),
+        }),
+    }
+}
+
 fn main() -> Result<(), Error> {
     match std::panic::catch_unwind(snmp_plugin) {
         std::result::Result::Ok(plugin_result) => plugin_result,
@@ -148,6 +179,7 @@ fn snmp_plugin() -> Result<(), Error> {
     let mut port = 161;
     let mut snmp_version = "2c".to_string();
     let mut snmp_community = "public".to_string();
+    let mut usm_options = UsmOptions::default();
     let mut filter_in = Vec::new();
     let mut filter_out = Vec::new();
     let mut no_data_status = Status::Unknown;
@@ -188,6 +220,32 @@ fn snmp_plugin() -> Result<(), Error> {
                             trace!("snmp_community: {}", snmp_community);
                         }
                     }
+                    // The SNMPv3 options are only checked when the version is 3, and never
+                    // traced: two of them are passphrases
+                    Long("snmp-username") => {
+                        usm_options.username = Some(parser.value()?.into_string()?);
+                    }
+                    Long("authprotocol") => {
+                        usm_options.auth_protocol = Some(parser.value()?.into_string()?);
+                    }
+                    Long("authpassphrase") => {
+                        usm_options.auth_passphrase = Some(parser.value()?.into_string()?);
+                    }
+                    Long("privprotocol") => {
+                        usm_options.priv_protocol = Some(parser.value()?.into_string()?);
+                    }
+                    Long("privpassphrase") => {
+                        usm_options.priv_passphrase = Some(parser.value()?.into_string()?);
+                    }
+                    Long("contextname") => {
+                        usm_options.context_name = Some(parser.value()?.into_string()?);
+                    }
+                    Long("contextengineid") => {
+                        usm_options.context_engine_id = Some(parser.value()?.into_string()?);
+                    }
+                    Long("securityengineid") => {
+                        usm_options.security_engine_id = Some(parser.value()?.into_string()?);
+                    }
                     Short('i') | Long("filter-in") => {
                         let f = parser.value()?.into_string()?;
                         trace!("New filter_in: {}", f);
@@ -216,9 +274,11 @@ fn snmp_plugin() -> Result<(), Error> {
                             "  -H, --hostname <HOST>            Hostname or IP address (default: localhost)"
                         );
                         println!("  -p, --port <PORT>                SNMP port (default: 161)");
-                        println!("  -v, --snmp-version <VERSION>     SNMP version (default: 2c)");
                         println!(
-                            "  -c, --snmp-community <COMMUNITY> SNMP community (default: public)"
+                            "  -v, --snmp-version <VERSION>     SNMP version: 2c or 3 (default: 2c)"
+                        );
+                        println!(
+                            "  -c, --snmp-community <COMMUNITY> SNMP community, SNMP v2c only (default: public)"
                         );
                         println!(
                             "  -j, --json <FILE>                JSON command definition file (required)"
@@ -279,6 +339,32 @@ fn snmp_plugin() -> Result<(), Error> {
                             "  -V, --version                    Print the plugin version and the collection format it supports"
                         );
                         println!("  -h, --help                       Print this help message");
+                        println!("\nSNMPv3 OPTIONS (ignored with another version):");
+                        println!("  --snmp-username <NAME>           Security name (required)");
+                        println!(
+                            "  --authprotocol <PROTOCOL>        Authentication protocol: MD5, SHA, SHA224, SHA256, SHA384 or SHA512"
+                        );
+                        println!(
+                            "  --authpassphrase <PASSPHRASE>    Authentication passphrase, at least 8 characters"
+                        );
+                        println!(
+                            "  --privprotocol <PROTOCOL>        Privacy protocol: DES, AES, AES192, AES192C, AES256 or AES256C"
+                        );
+                        println!(
+                            "                                   (AES192/AES256: Blumenthal key extension, AES192C/AES256C: Reeder)"
+                        );
+                        println!(
+                            "  --privpassphrase <PASSPHRASE>    Privacy passphrase, at least 8 characters"
+                        );
+                        println!(
+                            "  --contextname <NAME>             Context name (default: empty)"
+                        );
+                        println!(
+                            "  --contextengineid <HEX>          Context engine ID (default: the engine ID of the agent)"
+                        );
+                        println!(
+                            "  --securityengineid <HEX>         Engine ID of the agent, skips its discovery"
+                        );
                         std::process::exit(0);
                     }
                     Short('V') | Long("version") => {
@@ -438,15 +524,23 @@ fn snmp_plugin() -> Result<(), Error> {
     }
 
     let url = format!("{}:{}", hostname, port);
+    // --check-format sends no request: the SNMP options are not checked
+    let mut session = if check_format {
+        Session::v2c(&url, &snmp_community)
+    } else {
+        open_session(&url, &snmp_version, &snmp_community, &usm_options).unwrap_or_else(|e| {
+            println!("UNKNOWN: {}", e);
+            std::process::exit(3);
+        })
+    };
 
     // an overridden expression is checked as --check-format checks the collection,
     // so that an unknown macro is reported instead of being computed as 0
     if !check_format
         && overrides.iter().any(Override::sets_expression)
         && let Err(e) = cmd.execute(
-            &url,
-            &snmp_version,
-            &snmp_community,
+            // check mode sends no request
+            &mut Session::v2c(&url, &snmp_community),
             &[],
             &[],
             true,
@@ -463,9 +557,7 @@ fn snmp_plugin() -> Result<(), Error> {
 
     let result = cmd
         .execute(
-            &url,
-            &snmp_version,
-            &snmp_community,
+            &mut session,
             &filter_in,
             &filter_out,
             check_format,

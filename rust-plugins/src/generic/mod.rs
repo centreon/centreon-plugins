@@ -36,7 +36,7 @@ use crate::{
     compute::{Compute, Metric, Parser, ast::ExprResult, macros, threshold::Threshold},
     output::{Output, OutputFormatter},
     overrides,
-    snmp::{SnmpResult, snmp_bulk_walk, snmp_bulk_walk_with_labels, snmp_get},
+    snmp::{Session, SnmpResult, snmp_bulk_walk, snmp_bulk_walk_with_labels, snmp_get},
 };
 use log::{debug, trace};
 use regex::Regex;
@@ -285,9 +285,7 @@ impl Command {
     /// Executes all configured SNMP queries (Get and Walk operations) and returns the results.
     fn execute_snmp_collect(
         &self,
-        target: &str,
-        version: &str,
-        community: &str,
+        session: &mut Session,
         check_format: bool,
     ) -> Result<Vec<SnmpResult>> {
         let mut collect: Vec<SnmpResult> = Vec::new();
@@ -318,14 +316,12 @@ impl Command {
             match s.query {
                 QueryType::Walk => {
                     if let Some(lab) = &s.labels {
-                        let r = snmp_bulk_walk_with_labels(
-                            target, version, community, &s.oid, &s.name, lab,
-                        )?;
+                        let r = snmp_bulk_walk_with_labels(session, &s.oid, &s.name, lab)?;
                         if !r.items.is_empty() {
                             collect.push(r);
                         }
                     } else {
-                        let r = snmp_bulk_walk(target, version, community, &s.oid, &s.name)?;
+                        let r = snmp_bulk_walk(session, &s.oid, &s.name)?;
                         if !r.items.is_empty() {
                             collect.push(r);
                         }
@@ -339,7 +335,7 @@ impl Command {
         }
 
         if !to_get.is_empty() {
-            let r = snmp_get(target, version, community, &to_get, &get_name)?;
+            let r = snmp_get(session, &to_get, &get_name)?;
             // a leaf the device does not hold would otherwise be computed as 0, a value
             // nobody could tell from a real one
             if let Some((name, oid)) = get_name
@@ -364,9 +360,7 @@ impl Command {
     /// output formatting.
     ///
     /// # Arguments
-    /// * `target` - The target address in "host:port" format
-    /// * `version` - SNMP version string (e.g., "2c")
-    /// * `community` - SNMP community string
+    /// * `session` - The agent to query, with the SNMP version and the credentials
     /// * `filter_in` - Regex patterns; metrics matching any pattern are kept (empty = keep all)
     /// * `filter_out` - Regex patterns; metrics matching any pattern are excluded
     /// * `check_format` - Dry-run mode ( validate macros )
@@ -378,16 +372,14 @@ impl Command {
     #[allow(clippy::too_many_arguments)]
     pub fn execute(
         &self,
-        target: &str,
-        version: &str,
-        community: &str,
+        session: &mut Session,
         filter_in: &[String],
         filter_out: &[String],
         check_format: bool,
         check_response: bool,
         no_data_status: Status,
     ) -> Result<CmdResult> {
-        let mut collect = self.execute_snmp_collect(target, version, community, check_format)?;
+        let mut collect = self.execute_snmp_collect(session, check_format)?;
 
         if check_response {
             return self.format_raw_response(&collect);

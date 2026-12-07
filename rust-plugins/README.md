@@ -60,6 +60,26 @@ shipped by dedicated packages (for example `centreon-plugin-applications-protoco
     --json /usr/lib/centreon/plugins/rs-collections/applications-protocol-snmp/uptime.json
 ```
 
+With SNMPv3, the options are the ones of the Perl plugins:
+
+```bash
+/usr/lib/centreon/plugins/centreon-plugin-rust-snmp -H 10.0.0.1 --snmp-version=3 \
+    --snmp-username=my-user --authprotocol=SHA256 --authpassphrase='my-auth-passphrase' \
+    --privprotocol=AES --privpassphrase='my-priv-passphrase' \
+    --json /usr/lib/centreon/plugins/rs-collections/applications-protocol-snmp/uptime.json
+```
+
+- `--authprotocol`: `MD5`, `SHA`, `SHA224`, `SHA256`, `SHA384` or `SHA512`;
+- `--privprotocol`: `DES`, `AES`, `AES192`, `AES192C`, `AES256` or `AES256C`. `AES192` and
+  `AES256` extend the key with the Blumenthal method (net-snmp `AES-192`/`AES-256`), `AES192C`
+  and `AES256C` with the Reeder method (net-snmp `AES-192-C`/`AES-256-C`, Cisco). Both give the
+  same key with a long enough authentication digest (SHA256 and above);
+- `--contextname`, `--contextengineid` and `--securityengineid` (hexadecimal engine IDs; with
+  `--securityengineid` the engine discovery is skipped).
+
+The SNMPv3 options are ignored when the SNMP version is not 3, and `--snmp-community` is ignored
+with SNMPv3. SNMP v1 is not supported yet.
+
 Useful options when writing or debugging a collection:
 
 - `--check-format`: check the validity of the JSON file and exit, with the monitoring exit

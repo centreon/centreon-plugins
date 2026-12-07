@@ -297,7 +297,9 @@ jobs:
         run: |
           mkdir -p /var/lib/snmp/cert_indexes/
           useradd snmp || true
-          snmpsim-command-responder --logging-method=null --agent-udpv4-endpoint=127.0.0.1:2024 --process-user=snmp --process-group=snmp --data-dir='./tests' &
+          # The engine ID must come first: it opens the engine configuration the next options apply to.
+          # The SNMPv3 users of tests/rust-plugins/snmp/snmpv3.robot are appended from the args file.
+          snmpsim-command-responder --v3-engine-id=80001f88804345454e5452454f4e --logging-method=null --agent-udpv4-endpoint=127.0.0.1:2024 --process-user=snmp --process-group=snmp --data-dir='./tests' --args-from-file=tests/resources/snmp/snmpsim-v3-users.args &
           # waiting till localhost is listening on UDP port 2024
           timeout 60  bash -c 'while : ; do
               # 0100007F:07E8 is 127.0.0.1:2024 in HEX

@@ -18,10 +18,12 @@
 // limitations under the License.
 //
 
-//! SNMP protocol communication using SNMPv2c bulk get/walk operations.
+//! SNMP protocol communication using bulk get/walk operations, with SNMPv2c or SNMPv3.
 //!
 //! Provides functions to query SNMP agents via UDP, parse responses,
 //! and store results as vectors or scalars for metric computation.
+//! A [`Session`] carries the credentials, and for SNMPv3 the engine discovered on the first
+//! request, see [`usm`].
 //!
 //! Single values (`snmp_get`) are read with a Get request, so that each OID is
 //! read exactly as given.
@@ -35,6 +37,8 @@ extern crate log;
 extern crate rasn;
 extern crate rasn_smi;
 extern crate rasn_snmp;
+
+pub mod usm;
 
 use crate::{
     Error::InvalidOidParser,
@@ -58,6 +62,63 @@ use std::{collections::HashMap, convert::TryInto};
 // `get_data_from_udp` below, so a `cargo test`/`--tests` analysis pass sees
 // them as unused; keep them local to that function instead of importing
 // them crate-wide, so nothing needs blanket-allowing.
+
+/// Largest UDP payload: an SNMP message must fit in one datagram.
+const UDP_BUFFER_SIZE: usize = 65_535;
+
+/// How long to wait for the agent to answer a request.
+const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(1000);
+
+/// The SNMP version and its credentials. No `Debug`: the community is a credential.
+enum Protocol {
+    V2c { community: String },
+    V3(Box<usm::V3Session>),
+}
+
+/// The agent to query and how to talk to it. With SNMPv3, the engine discovered on the first
+/// request is reused by the next ones.
+pub struct Session {
+    target: String,
+    protocol: Protocol,
+}
+
+impl Session {
+    /// A session with an SNMPv2c agent.
+    pub fn v2c(target: &str, community: &str) -> Session {
+        Session {
+            target: target.to_string(),
+            protocol: Protocol::V2c {
+                community: community.to_string(),
+            },
+        }
+    }
+
+    /// A session with an SNMPv3 agent.
+    pub fn v3(target: &str, user: usm::UsmUser) -> Session {
+        Session {
+            target: target.to_string(),
+            protocol: Protocol::V3(Box::new(usm::V3Session::new(user))),
+        }
+    }
+
+    /// Sends a request PDU and returns the PDU of the response.
+    fn request(&mut self, pdu: Pdus) -> Result<Pdus> {
+        match &mut self.protocol {
+            Protocol::V2c { community } => {
+                let message = Message {
+                    version: 1.into(),
+                    community: community.as_bytes().into(),
+                    data: pdu,
+                };
+                Ok(get_data_from_udp(&self.target, message)?.data)
+            }
+            Protocol::V3(session) => {
+                let target = &self.target;
+                session.request(pdu, &mut |payload| v3_exchange(target, payload))
+            }
+        }
+    }
+}
 
 /// The SNMP value type decoded from a single OID's response.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,21 +225,13 @@ pub struct SnmpResult {
 /// does not hold is left out of the result.
 ///
 /// # Arguments
-/// * `target` - Target address in "host:port" format
-/// * `_version` - SNMP version (e.g., "2c")
-/// * `community` - SNMP community string
+/// * `session` - The agent and the credentials
 /// * `oid_list` - OIDs to read
 /// * `names` - Logical names (one per OID)
 ///
 /// # Returns
 /// An Result<[`SnmpResult`]> containing the retrieved values indexed by name, or an error
-pub fn snmp_get(
-    target: &str,
-    _version: &str,
-    community: &str,
-    oid_list: &[&str],
-    names: &[&str],
-) -> Result<SnmpResult> {
+pub fn snmp_get(session: &mut Session, oid_list: &[&str], names: &[&str]) -> Result<SnmpResult> {
     let mut variable_bindings = Vec::with_capacity(oid_list.len());
     for oid_str in oid_list {
         variable_bindings.push(VarBind {
@@ -192,17 +245,12 @@ pub fn snmp_get(
         last_oid: Vec::new(),
     };
 
-    let message: Message<Pdus> = Message {
-        version: 1.into(),
-        community: community.to_string().as_bytes().into(),
-        data: Pdus::GetRequest(GetRequest(Pdu {
-            request_id: 1,
-            error_status: 0,
-            error_index: 0,
-            variable_bindings,
-        })),
-    };
-    let decoded = get_data_from_udp(target, message)?;
+    let decoded = session.request(Pdus::GetRequest(GetRequest(Pdu {
+        request_id: 1,
+        error_status: 0,
+        error_index: 0,
+        variable_bindings,
+    })))?;
 
     let _completed = retval.build_response_with_names(decoded, "", names, false)?;
     Ok(retval)
@@ -215,21 +263,13 @@ pub fn snmp_get(
 /// (including a read timeout) is propagated as an `Err`, not a partial result.
 ///
 /// # Arguments
-/// * `target` - Target address in "host:port" format
-/// * `_version` - SNMP version (e.g., "2c")
-/// * `community` - SNMP community string
+/// * `session` - The agent and the credentials
 /// * `oid` - The base OID to walk
 /// * `snmp_name` - Logical name for collected values
 ///
 /// # Returns
 /// An [`SnmpResult`] containing all values under the specified OID
-pub fn snmp_bulk_walk(
-    target: &str,
-    _version: &str,
-    community: &str,
-    oid: &str,
-    snmp_name: &str,
-) -> Result<SnmpResult> {
+pub fn snmp_bulk_walk(session: &mut Session, oid: &str, snmp_name: &str) -> Result<SnmpResult> {
     let oid_init = oid_to_vec(oid)?;
     let mut oid_tab = &oid_init;
     let mut retval = SnmpResult {
@@ -250,13 +290,7 @@ pub fn snmp_bulk_walk(
             variable_bindings,
         };
 
-        let message: Message<Pdus> = Message {
-            version: 1.into(),
-            community: community.to_string().as_bytes().into(),
-            data: Pdus::GetBulkRequest(GetBulkRequest(pdu)),
-        };
-
-        let decoded = get_data_from_udp(target, message)?;
+        let decoded = session.request(Pdus::GetBulkRequest(GetBulkRequest(pdu)))?;
         let completed = retval.build_response(decoded, oid, snmp_name, true)?;
 
         if completed {
@@ -275,9 +309,7 @@ pub fn snmp_bulk_walk(
 /// subtree or the agent replies with `EndOfMibView`.
 ///
 /// # Arguments
-/// * `target` - Target address in "host:port" format
-/// * `_version` - SNMP version (e.g., "2c")
-/// * `community` - SNMP community string
+/// * `session` - The agent and the credentials
 /// * `oid` - The base OID to walk
 /// * `snmp_name` - Logical name prefix for collected values
 /// * `labels` - Map of label identifiers to logical names
@@ -285,9 +317,7 @@ pub fn snmp_bulk_walk(
 /// # Returns
 /// An [`SnmpResult`] with values organized by label as separate vectors
 pub fn snmp_bulk_walk_with_labels(
-    target: &str,
-    _version: &str,
-    community: &str,
+    session: &mut Session,
     oid: &str,
     snmp_name: &str,
     labels: &HashMap<String, String>,
@@ -313,14 +343,7 @@ pub fn snmp_bulk_walk_with_labels(
             variable_bindings,
         };
 
-        let message: Message<Pdus> = Message {
-            version: 1.into(),
-            community: community.to_string().as_bytes().into(),
-            data: Pdus::GetBulkRequest(GetBulkRequest(pdu)),
-        };
-
-        // Send the message through an UDP socket
-        let decoded = get_data_from_udp(target, message)?;
+        let decoded = session.request(Pdus::GetBulkRequest(GetBulkRequest(pdu)))?;
 
         let completed = retval.build_response_with_labels(decoded, oid, snmp_name, labels, true)?;
         if completed {
@@ -397,7 +420,7 @@ impl SnmpResult {
     /// `true` if the walk should terminate (for walk operations)
     fn process_response(
         &mut self,
-        decoded: Message<Pdus>,
+        decoded: Pdus,
         oid: &str,
         walk: bool,
         mut key_for: impl FnMut(usize, &str) -> Vec<String>,
@@ -406,7 +429,7 @@ impl SnmpResult {
         // the names received have no leading dot, unlike the OIDs a collection may declare
         let oid = oid.strip_prefix('.').unwrap_or(oid);
 
-        if let Pdus::Response(resp) = &decoded.data {
+        if let Pdus::Response(resp) = &decoded {
             for (idx, var) in resp.0.variable_bindings.iter().enumerate() {
                 let name = var.name.to_string();
                 self.last_oid = oid_to_vec(&name)?;
@@ -433,7 +456,7 @@ impl SnmpResult {
     /// `{snmp_name}.{label}`.
     fn build_response_with_labels(
         &mut self,
-        decoded: Message<Pdus>,
+        decoded: Pdus,
         oid: &str,
         snmp_name: &str,
         labels: &HashMap<String, String>,
@@ -453,7 +476,7 @@ impl SnmpResult {
     /// its corresponding entry in `names`.
     fn build_response_with_names(
         &mut self,
-        decoded: Message<Pdus>,
+        decoded: Pdus,
         oid: &str,
         names: &[&str],
         walk: bool,
@@ -467,7 +490,7 @@ impl SnmpResult {
     /// logical name (used for plain walks).
     fn build_response(
         &mut self,
-        decoded: Message<Pdus>,
+        decoded: Pdus,
         oid: &str,
         snmp_name: &str,
         walk: bool,
@@ -503,6 +526,57 @@ fn oid_to_vec(oid: &str) -> Result<Vec<u32>> {
     Ok(oid_u32)
 }
 
+/// Sends a datagram to the agent and waits for its answer. This function is blocking.
+///
+/// # Returns
+/// The datagram the agent answered, or the receive error, a timeout most of the time, so that
+/// the caller tells what it means for its SNMP version.
+fn udp_exchange(target: &str, payload: &[u8]) -> Result<std::io::Result<Vec<u8>>> {
+    use crate::generic::error::Error::IncompleteSnmpPduSend;
+    use log::info;
+    use std::net::UdpSocket;
+
+    let socket = UdpSocket::bind("0.0.0.0:0")?;
+    socket.connect(target)?;
+    socket.set_read_timeout(Some(REQUEST_TIMEOUT))?;
+    let sent = socket.send(payload)?;
+    if sent != payload.len() {
+        return Err(IncompleteSnmpPduSend {
+            sent,
+            expected: payload.len(),
+        });
+    }
+    let mut buf = vec![0u8; UDP_BUFFER_SIZE];
+    info!("waiting to receive data from {:?}", socket.peer_addr());
+    Ok(socket.recv(&mut buf).map(|received| {
+        info!("Received {} bytes", received);
+        buf.truncate(received);
+        buf
+    }))
+}
+
+/// Sends an SNMPv3 message and returns the agent answer. An agent that rejects the credentials
+/// or the context often drops the request instead of answering with a report, so a timeout is
+/// told as such.
+fn v3_exchange(target: &str, payload: &[u8]) -> Result<Vec<u8>> {
+    use crate::generic::error::Error::{FailedToConnectToHost, NoResponse};
+    use std::io::ErrorKind;
+
+    match udp_exchange(target, payload)? {
+        Ok(answer) if answer.is_empty() => Err(EmptyResponse {}),
+        Ok(answer) => Ok(answer),
+        Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+            Err(NoResponse {
+                url: target.to_string(),
+            })
+        }
+        Err(e) => Err(FailedToConnectToHost {
+            url: target.to_string(),
+            os: e.to_string(),
+        }),
+    }
+}
+
 /// Create an udp socket and send a snmp request on it, returning the response.
 /// This function is blocking.
 ///
@@ -523,41 +597,20 @@ fn get_data_from_udp(_target: &str, message: Message<Pdus>) -> Result<Message<Pd
 #[cfg(not(test))]
 fn get_data_from_udp(target: &str, message: Message<Pdus>) -> Result<Message<Pdus>> {
     use crate::generic::error::Error::{
-        FailedToConnectToHost, IncompleteSnmpPduSend, InvalidSnmpPduDecode, InvalidSnmpPduEncode,
+        FailedToConnectToHost, InvalidSnmpPduDecode, InvalidSnmpPduEncode,
     };
-    use log::{info, trace};
-    use std::net::UdpSocket;
+    use log::trace;
 
-    let socket = UdpSocket::bind("0.0.0.0:0")?;
-    socket.connect(target)?;
-    let duration = std::time::Duration::from_millis(1000);
-    socket.set_read_timeout(Some(duration))?;
-    // Send the message through an UDP socket
     let encoded: Vec<u8> = rasn::der::encode(&message).map_err(|_| InvalidSnmpPduEncode {})?;
-    let res: usize = socket.send(&encoded)?;
-    if res != encoded.len() {
-        return Err(IncompleteSnmpPduSend {
-            sent: res,
-            expected: encoded.len(),
-        });
-    }
-    let mut buf: [u8; 1024] = [0; 1024];
-    info!("waiting to receive data from {:?}", socket.peer_addr());
-    let resp: (usize, std::net::SocketAddr) =
-        socket
-            .recv_from(buf.as_mut_slice())
-            .map_err(|e| FailedToConnectToHost {
-                url: target.to_string(),
-                os: e.to_string(),
-            })?;
-
-    info!("Received {} bytes", resp.0);
-    if resp.0 == 0 {
+    let answer = udp_exchange(target, &encoded)?.map_err(|e| FailedToConnectToHost {
+        url: target.to_string(),
+        os: e.to_string(),
+    })?;
+    if answer.is_empty() {
         return Err(EmptyResponse {});
     }
 
-    let resp =
-        rasn::ber::decode(&buf[0..resp.0]).map_err(|e| InvalidSnmpPduDecode { err: e.to_string() });
+    let resp = rasn::ber::decode(&answer).map_err(|e| InvalidSnmpPduDecode { err: e.to_string() });
     trace!("Received an snmp answer : {:?}", resp);
     resp
 }
@@ -591,6 +644,10 @@ mod tests {
 
     /// Sentinel OID whose requests simulate a transport failure.
     const TRANSPORT_ERROR_OID: &str = "1.2.3.4";
+
+    fn session() -> Session {
+        Session::v2c("test:161", "public")
+    }
 
     fn integer_varbind(oid: &str, value: i64) -> VarBind {
         VarBind {
@@ -705,7 +762,7 @@ mod tests {
     #[test]
     fn test_snmp_bulk_walk() {
         // collects every row across multiple bulk pages
-        let result = snmp_bulk_walk("test:161", "2c", "public", CPU_TABLE_OID, "cpu").unwrap();
+        let result = snmp_bulk_walk(&mut session(), CPU_TABLE_OID, "cpu").unwrap();
 
         match result.items.get("cpu").unwrap() {
             ExprResult::Vector(v) => assert_eq!(
@@ -718,7 +775,7 @@ mod tests {
         }
 
         // terminates on end of mib view
-        let result = snmp_bulk_walk("test:161", "2c", "public", SHORT_TABLE_OID, "short").unwrap();
+        let result = snmp_bulk_walk(&mut session(), SHORT_TABLE_OID, "short").unwrap();
 
         match result.items.get("short").unwrap() {
             ExprResult::Vector(v) => assert_eq!(v, &vec![10.0, 20.0]),
@@ -726,14 +783,14 @@ mod tests {
         }
 
         //propagates transport errors
-        let result = snmp_bulk_walk("test:161", "2c", "public", TRANSPORT_ERROR_OID, "x");
+        let result = snmp_bulk_walk(&mut session(), TRANSPORT_ERROR_OID, "x");
         assert!(result.is_err());
     }
 
     #[test]
     fn a_walk_of_an_oid_with_a_leading_dot_collects_the_subtree() {
         let oid = format!(".{CPU_TABLE_OID}");
-        let result = snmp_bulk_walk("test:161", "2c", "public", &oid, "cpu").unwrap();
+        let result = snmp_bulk_walk(&mut session(), &oid, "cpu").unwrap();
 
         match result.items.get("cpu").unwrap() {
             ExprResult::Vector(v) => assert_eq!(v.len(), CPU_TABLE_LEN as usize),
@@ -746,9 +803,7 @@ mod tests {
         // fetches several distinct OIDs in a single round trip, each as given:
         // the trailing .0 of a scalar is kept
         let result = snmp_get(
-            "test:161",
-            "2c",
-            "public",
+            &mut session(),
             &["1.3.6.1.2.1.1.3.0", ".1.3.6.1.2.1.1.5.0"],
             &["uptime", "name"],
         )
@@ -764,24 +819,17 @@ mod tests {
         );
 
         // propagates transport errors
-        let result = snmp_get("test:161", "2c", "public", &[TRANSPORT_ERROR_OID], &["x"]);
+        let result = snmp_get(&mut session(), &[TRANSPORT_ERROR_OID], &["x"]);
         assert!(result.is_err());
 
         // propagates invalid-oid errors before any network call
-        let result = snmp_get("test:161", "2c", "public", &[""], &["x"]);
+        let result = snmp_get(&mut session(), &[""], &["x"]);
         assert!(result.is_err());
     }
 
     #[test]
     fn a_get_of_a_table_cell_reads_that_cell_and_not_the_next_one() {
-        let result = snmp_get(
-            "test:161",
-            "2c",
-            "public",
-            &["1.3.6.1.4.1.99999.1.1"],
-            &["cell"],
-        )
-        .unwrap();
+        let result = snmp_get(&mut session(), &["1.3.6.1.4.1.99999.1.1"], &["cell"]).unwrap();
 
         assert_eq!(
             result.items.get("cell").unwrap(),
@@ -792,9 +840,7 @@ mod tests {
     #[test]
     fn a_get_of_an_oid_the_agent_does_not_hold_leaves_it_out() {
         let result = snmp_get(
-            "test:161",
-            "2c",
-            "public",
+            &mut session(),
             &["1.3.6.1.2.1.1.3.0", "1.3.6.1.2.1.1.3"],
             &["uptime", "missing"],
         )
@@ -811,8 +857,7 @@ mod tests {
         // label contain the oid last number as key and the name of the property as value.
         labels.insert("2".to_string(), "core".to_string());
         let result =
-            snmp_bulk_walk_with_labels("test:161", "2c", "public", CPU_TABLE_OID, "cpu", &labels)
-                .unwrap();
+            snmp_bulk_walk_with_labels(&mut session(), CPU_TABLE_OID, "cpu", &labels).unwrap();
         match result.items.get("cpu.core").unwrap() {
             ExprResult::Vector(v) => assert_eq!(
                 v,
@@ -826,15 +871,8 @@ mod tests {
         // terminates on end of mib view
         let mut labels = HashMap::new();
         labels.insert("1".to_string(), "val".to_string());
-        let result = snmp_bulk_walk_with_labels(
-            "test:161",
-            "2c",
-            "public",
-            SHORT_TABLE_OID,
-            "short",
-            &labels,
-        )
-        .unwrap();
+        let result =
+            snmp_bulk_walk_with_labels(&mut session(), SHORT_TABLE_OID, "short", &labels).unwrap();
 
         match result.items.get("short.val").unwrap() {
             ExprResult::Vector(v) => assert_eq!(v, &vec![10.0, 20.0]),
@@ -842,18 +880,11 @@ mod tests {
         }
 
         // propagates transport errors
-        let result = snmp_bulk_walk_with_labels(
-            "test:161",
-            "2c",
-            "public",
-            TRANSPORT_ERROR_OID,
-            "x",
-            &labels,
-        );
+        let result = snmp_bulk_walk_with_labels(&mut session(), TRANSPORT_ERROR_OID, "x", &labels);
         assert!(result.is_err());
 
         // propagates invalid-oid errors before any network call
-        let result = snmp_bulk_walk_with_labels("test:161", "2c", "public", "", "x", &labels);
+        let result = snmp_bulk_walk_with_labels(&mut session(), "", "x", &labels);
         assert!(result.is_err());
     }
 
@@ -1079,7 +1110,7 @@ mod tests {
         let decoded = response_message(vec![("1.3.6.1.2.1.1.3.0", 1), ("1.3.6.1.2.1.1.9.0", 2)]);
 
         let completed = result
-            .build_response_with_names(decoded, "", &["uptime", "count"], false)
+            .build_response_with_names(decoded.data, "", &["uptime", "count"], false)
             .unwrap();
 
         assert!(!completed);
@@ -1106,7 +1137,7 @@ mod tests {
         labels.insert("16".to_string(), "out".to_string());
 
         let completed = result
-            .build_response_with_labels(decoded, "1.3.6.1.2.1.2.2.1", "iface", &labels, false)
+            .build_response_with_labels(decoded.data, "1.3.6.1.2.1.2.2.1", "iface", &labels, false)
             .unwrap();
 
         assert!(!completed);
