@@ -1,5 +1,5 @@
 #
-# Copyright 2026 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -24,12 +24,14 @@ use base qw(centreon::plugins::templates::counter);
 
 use strict;
 use warnings;
+use centreon::plugins::constants qw(:counters :values);
+use centreon::plugins::misc qw(is_empty is_not_empty);
 
 sub set_counters {
     my ($self, %options) = @_;
     
     $self->{maps_counters_type} = [
-        { name => 'rum', type => 1, message_multiple => 'All RUM counters are OK', cb_prefix_output => 'prefix_output', skipped_code => { -10 => 1 } }
+        { name => 'rum', type => COUNTER_TYPE_INSTANCE, message_multiple => 'All RUM counters are OK', cb_prefix_output => 'prefix_output', skipped_code => { NO_VALUE() => 1 } }
     ];
 
 
@@ -112,10 +114,11 @@ sub new {
     bless $self, $class;
     
     $options{options}->add_options(arguments => {
-        "limit-results:s" => { name => 'limit_results', default => '10' },
-        "perspective:s"   => { name => 'perspective',   default => 'all' },
-        "timeframe:s"     => { name => 'timeframe',     default => '1800' },
-        "site-id:s"       => { name => 'site_id',       default => '' }
+        "limit-results:s"      => { name => 'limit_results',      default => '10' },
+        "perspective:s"        => { name => 'perspective',        default => 'all', is_in => [ 'all', 'url', 'browser', 'country', 'city', 'os' ] },
+        "filter-perspective:s" => { name => 'filter_perspective' },
+        "timeframe:s"          => { name => 'timeframe',          default => '1800' },
+        "site-id:s"            => { name => 'site_id',            not_empty => 1 }
     });
    
     return $self;
@@ -128,15 +131,20 @@ sub check_options {
 
     $self->{$_} = $self->{option_results}->{$_} foreach qw/limit_results perspective site_id timeframe/;
 
-    if ($self->{site_id} eq '') {
-        $self->{output}->add_option_msg(short_msg => "Need to specify --site-id option.");
-        $self->{output}->option_exit();
-    }
+    $self->{output}->option_exit(short_msg => 'Option --filter-perspective cannot be used with --perspective=all.')
+        if (is_not_empty($self->{option_results}->{filter_perspective}) && $self->{perspective} eq 'all');
+}
 
-    if ($self->{perspective} !~ m/all|url|browser|country|city|os/) {
-        $self->{output}->add_option_msg(short_msg => 'Unknown perspective set in "--perspective" option.');
-        $self->{output}->option_exit();
-    }
+sub get_instance_name {
+    my ($self, %options) = @_;
+
+    return 'pages' if ($self->{perspective} eq 'all');
+
+    my $name = is_empty($options{dimensions}->{$self->{perspective}}) ? 'unknown' : $options{dimensions}->{$self->{perspective}};
+    $name .= ' (' . $options{dimensions}->{country_code} . ')'
+        if ($self->{perspective} =~ /^(?:city|country)$/ && is_not_empty($options{dimensions}->{country_code}));
+
+    return $name;
 }
 
 sub manage_selection {
@@ -164,28 +172,31 @@ sub manage_selection {
             push @{$rum_payload->{metrics_filter}->{$metric->{name}}->{aggregations}}, $_;
         }
     }
+    if (is_not_empty($self->{option_results}->{filter_perspective})) {
+        $rum_payload->{dimensions_filter}->{$self->{perspective}} = {
+            condition => 'CONTAINS',
+            value     => [ $self->{option_results}->{filter_perspective} ]
+        };
+    }
 
     my $results = $options{custom}->get_data_export_api(data => $rum_payload, is_rum => 1);
 
-    foreach my $metric (@$rum_metrics) {
-        my $dimension = $self->{perspective};
-        foreach my $result (@{$results->{results}}) {
-            if (scalar(keys %{$result->{dimensions}}) > 0) {
-                foreach (sort keys %{$result->{dimensions}}) {
-                    $dimension = $result->{dimensions}->{$_} if $result->{dimensions}->{$_};
-                }
-            } 
-            $self->{rum}->{$dimension}->{display} = $dimension ne 'all' ? $dimension : 'pages';
+    foreach my $result (@{$results->{results}}) {
+        my $name = $self->get_instance_name(dimensions => $result->{dimensions});
+        $self->{rum}->{$name}->{display} = $name;
+        foreach my $metric (@$rum_metrics) {
             if (defined($metric->{is_time})) {
-                $self->{rum}->{$dimension}->{$metric->{name}} = $result->{total}->{$metric->{name}}->{mean};
+                $self->{rum}->{$name}->{$metric->{name}} = $result->{total}->{$metric->{name}}->{mean};
             } else {
-                $self->{rum}->{$dimension}->{$metric->{name}} = $result->{total}->{$metric->{name}}->{count} if (defined($result->{total}->{$metric->{name}}->{count}));
+                $self->{rum}->{$name}->{$metric->{name}} = $result->{total}->{$metric->{name}}->{count} if (defined($result->{total}->{$metric->{name}}->{count}));
             }
         }
     }
 
-    $self->{output}->option_exit(short_msg => "Couldn't get RUM metrics for site id: ".$self->{site_id})
-        if (scalar(keys %{$self->{rum}}) <= 0);
+    $self->{output}->option_exit(
+        short_msg => "Couldn't get RUM metrics for site id: " . $self->{site_id}
+            . (is_not_empty($self->{option_results}->{filter_perspective}) ? " with filter '" . $self->{option_results}->{filter_perspective} . "'" : '')
+    ) if (scalar(keys %{$self->{rum}}) <= 0);
     
 }
 
@@ -211,6 +222,11 @@ Set timeframe in seconds (default: 1800).
 
 Set the perspective in which the data will be applied.
 Can be: 'all', 'url', 'browser', 'country', 'city', 'os' (default: 'all').
+
+=item B<--filter-perspective>
+
+Only fetch the results whose perspective value contains this string, case-sensitive (example: C<--perspective=url --filter-perspective='/fr/'>).
+Cannot be used with C<--perspective=all>.
 
 =item B<--limit-results>
 

@@ -1,5 +1,5 @@
 #
-# Copyright 2026 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -26,7 +26,7 @@ use centreon::plugins::http;
 use centreon::plugins::statefile;
 use DateTime;
 use JSON::XS;
-use Digest::MD5 qw(md5_hex);
+use Digest::SHA qw(sha256_hex);
 
 sub new {
     my ($class, %options) = @_;
@@ -74,7 +74,7 @@ sub set_defaults {}
 sub check_options {
     my ($self, %options) = @_;
 
-    $self->{hostname} = (defined($self->{option_results}->{hostname})) ? $self->{option_results}->{hostname} : 'app.quanta.io';
+    $self->{hostname} = (defined($self->{option_results}->{hostname})) ? $self->{option_results}->{hostname} : 'exp.mycentreon.com';
     $self->{port} = (defined($self->{option_results}->{port})) ? $self->{option_results}->{port} : 443;
     $self->{proto} = (defined($self->{option_results}->{proto})) ? $self->{option_results}->{proto} : 'https';
     $self->{api_path} = (defined($self->{option_results}->{api_path})) ? $self->{option_results}->{api_path} : '/api/v1';
@@ -204,18 +204,17 @@ sub list_objects {
     }
 
     # Results are cached to avoid too many API calls
-    my $has_cache_file = $self->{cache_objects}->read(statefile => 'centreon_dem_cache_' . md5_hex($options{site_id}) . md5_hex($endpoint));
+    my $has_cache_file = $self->{cache_objects}->read(statefile => 'centreon_dem_cache_' . sha256_hex($options{site_id}) . sha256_hex($endpoint));
     my $response = $self->{cache_objects}->get(name => 'response');
     my $freshness = defined($self->{cache_objects}->get(name => 'update_time')) ? time() - $self->{cache_objects}->get(name => 'update_time') : undef;
 
     if ( $has_cache_file == 0 || !defined($response) || (defined($freshness)) && ($freshness > $self->{reload_cache_time}) ) {
         $response = $self->get_configuration_api(endpoint => $endpoint);
+        $self->{cache_objects}->write(data => {
+            update_time => time(),
+            response => $response
+        });
     }
-
-    $self->{cache_objects}->write(data => {
-        update_time => time(),
-        response => $response
-    });
 
     return $response;
 }
@@ -240,7 +239,7 @@ Centreon Experience Monitoring (formerly Quanta) Rest API
 
 =item B<--hostname>
 
-Centreon Experience Monitoring (formerly Quanta) API hostname (default: 'api.quanta.io')
+Centreon Experience Monitoring (formerly Quanta) API hostname (default: C<exp.mycentreon.com>)
 
 =item B<--port>
 
