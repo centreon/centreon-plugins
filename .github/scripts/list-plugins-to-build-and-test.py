@@ -23,6 +23,8 @@ runner_id_max = False
 
 PLACEHOLDER_SUMMARY = "Centreon Plugin"
 SUMMARY_MAX_LENGTH = 80
+POD_MAX_LENGTH = 2000
+POD_CODE_MAX_DEPTH = 5
 POD_DESCRIPTION = re.compile(r'^=head1 PLUGIN DESCRIPTION[ \t]*\n(.*?)(?=^=\w|\Z)', re.S | re.M)
 POD_CODE = re.compile(r'[A-Z]<([^<>]*)>')
 
@@ -32,8 +34,9 @@ def summary_from_pod(plugin_source):
     match = POD_DESCRIPTION.search(plugin_source.replace("\r\n", "\n"))
     if not match:
         return ""
-    text = " ".join(match.group(1).split())
-    while POD_CODE.search(text):
+    text = " ".join(match.group(1)[:POD_MAX_LENGTH].split())
+    # nested codes such as C<B<x>> need one pass per level
+    for _ in range(POD_CODE_MAX_DEPTH):
         text = POD_CODE.sub(r'\1', text)
     sentence = re.match(r'(.+?[.!?])(?=\s|$)', text)
     summary = sentence.group(1) if sentence else text
@@ -45,14 +48,19 @@ def summary_from_pod(plugin_source):
     return summary.rstrip('.').strip()
 
 
+def one_line(summary):
+    """One line, and no "$": nfpm expands ${VAR} in the description from the job environment."""
+    return " ".join(summary.replace("$", "").split())
+
+
 def get_package_summary(packaging, plugin_files):
     """pkg_summary when it is a real one, else the plugin description, else the package name."""
-    summary = (packaging.get('pkg_summary') or "").strip()
+    summary = one_line(str(packaging.get('pkg_summary') or ""))
     if summary and summary != PLACEHOLDER_SUMMARY:
         return summary
     for plugin_file in plugin_files:
         with open(plugin_file, encoding='utf-8', errors='replace') as pf:
-            summary = summary_from_pod(pf.read())
+            summary = one_line(summary_from_pod(pf.read()))
         if summary:
             return summary
     return packaging['pkg_name']

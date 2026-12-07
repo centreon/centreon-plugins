@@ -120,7 +120,7 @@ jobs:
             [[ "$(basename "$package_file")" == "pkg.json" ]] || continue
             summary=$(jq -r '(.pkg_summary // "") | gsub("^\\s+|\\s+$"; "")' "$package_file")
             if [[ -z "$summary" || "$summary" == "Centreon Plugin" ]]; then
-              echo "::error file=$package_file::pkg_summary is missing or still the placeholder \"Centreon Plugin\": describe what the plugin monitors, e.g. \"Centreon Plugin to monitor MySQL using SQL queries\""
+              echo "::error file=$package_file::pkg_summary is missing or still the placeholder \"Centreon Plugin\": describe what the plugin monitors, e.g. \"Centreon Plugin to monitor MySQL using SQL queries\" (see doc/CI.md)"
               failed=1
             fi
           done
