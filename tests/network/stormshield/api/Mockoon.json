@@ -124,6 +124,38 @@
           "default": false,
           "crudKey": "id",
           "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000001",
+          "body": "<nws msg=\"AUTH_SUCCESS\" value=\"ok\" cn=\"\" email=\"\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Unexpected memory format (uid=bad-mem-user)",
+          "headers": [
+            {
+              "key": "Set-Cookie",
+              "value": "NETASQ_sslclient=ABCDE12345; Path=/api/; Secure; HttpOnly; SameSite=Strict"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "uid=YmFkLW1lbS11c2Vy(&|$)",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
         }
       ],
       "responseMode": null
@@ -140,7 +172,73 @@
           "body": "<?xml version=\"1.0\"?>\r\n<nws code=\"100\" msg=\"OK\" id=\"0\"><sessionid>AZEQERSFSRSTSTSTSTSTSTT</sessionid><uid>admin</uid><serial>SFAZERTY15HH18SF25754A7</serial><protocol>5</protocol><command>14</command><level>modify,mon_write,base,contentfilter,log,filter,vpn,log_read,pki,object,user,admin,network,route,maintenance,asq,pvm,vpn_read,filter_read,report,report_read,globalobject,globalfilter,guest_admin,privacy,privacy_read,tpm,console</level><sessionlevel>base,contentfilter,log,filter,vpn,log_read,pki,object,user,admin,network,route,maintenance,asq,pvm,vpn_read,filter_read,report,report_read,globalobject,globalfilter,guest_admin,privacy,privacy_read,tpm,console</sessionlevel><fwadmin>direct</fwadmin><client_address>127.0.0.1</client_address><connection_if>vlan6</connection_if><need_reboot>0</need_reboot><clientmaxtimeout>0</clientmaxtimeout><prefs><section title=\"Configuration.Grids\"><key name=\"supervisionMenuState\" value=\"bXljb29raWVmcm9tbHVjaWU\"/><key name=\"portal-left-menu-supervision\" value=\"kHsjuCQGUIcGmGgGicAT6Q\"/><key name=\"widget-alarm\" value=\"bXljb29raWVmcm9tbHVjaWU\"/><key name=\"widget-message\" value=\"bXljb29raWVmcm9tbHVjaWU\"/><key name=\"portal-left-menu\" value=\"bXljb29raWVmcm9tbHVjaWU\"/><key name=\"configurationMenuState\" value=\"bXljb29raWVmcm9tbHVjaWU\"/><key name=\"securitypolicy-filter-state\" value=\"Azertyuiopqsdfghjklmwxcvbn\"/></section><section title=\"Configuration.Miscellaneous\"><key name=\"showTelemetryPopup\" value=\"false\"/></section><section title=\"Report.Interface\"><key name=\"moduleToOpenAtStatup\" value=\"useraac\"/><key name=\"leftMenuSelectedPanel\" value=\"portal-configuration-navigation\"/></section></prefs></nws>",
           "latency": 0,
           "statusCode": 200,
-          "label": "",
+          "label": "Valid cookie",
+          "headers": [
+            {
+              "key": "Accept",
+              "value": "*/*"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "azerty123"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "X-Frame-Options",
+              "value": "deny"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "frame-ancestors"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=abcdefg123",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "SNS_sslclient=U05TK3Y1L2Nvb2tpZQ==",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=ABCDE12345",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000002",
+          "body": "<?xml version=\"1.0\"?>\r\n<nws code=\"203\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Invalid session (cookie not forwarded as issued)",
           "headers": [
             {
               "key": "Accept",
@@ -205,6 +303,108 @@
           "disableTemplating": false,
           "fallbackTo404": false,
           "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000003",
+          "body": "<?xml version=\"1.0\"?>\r\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Début\"><data format=\"section\"><section title=\"STAT_Result\"><key name=\"date\" value=\"2024-12-12 16:31:33\"/><key name=\"uptime\" value=\"30:17:36:13\"/><key name=\"mem\" value=\"1,0,0,0,0,0,4\"/><key name=\"stattime\" value=\"2024-11-11 22:57:11\"/><key name=\"CPUthermal\" value=\"70,70\"/><key name=\"temperature\" value=\"70\"/><key name=\"CPU\" value=\"0,0,1\"/><key name=\"CPU0\" value=\"0,0,1\"/><key name=\"CPU1\" value=\"0,0,1\"/><key name=\"usermem\" value=\"3\"/><key name=\"log\" value=\"0\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "monitor system, SNS 4.3.32 (7 mem values)",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "monitor system",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=abcdefg123",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000004",
+          "body": "<?xml version=\"1.0\"?>\r\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Début\"><data format=\"section\"><section title=\"STAT_Result\"><key name=\"date\" value=\"2026-11-30 16:13:24\"/><key name=\"uptime\" value=\"0:8:27:36\"/><key name=\"mem\" value=\"2,0,2,0,0,0,2,0\"/><key name=\"stattime\" value=\"2026-11-30 07:46:12\"/><key name=\"CPUthermal\" value=\"28,28,28,27,28,28,28,28\"/><key name=\"temperature\" value=\"28\"/><key name=\"CPU\" value=\"0,1,1\"/><key name=\"CPU0\" value=\"0,1,0\"/><key name=\"CPU1\" value=\"0,1,0\"/><key name=\"CPU2\" value=\"0,0,0\"/><key name=\"CPU3\" value=\"0,1,0\"/><key name=\"CPU4\" value=\"0,0,2\"/><key name=\"CPU5\" value=\"0,0,2\"/><key name=\"CPU6\" value=\"0,1,2\"/><key name=\"CPU7\" value=\"0,0,1\"/><key name=\"usermem\" value=\"6\"/><key name=\"log\" value=\"38\"/></section><section title=\"SMART_ada0\"><key name=\"DiskHealth\" value=\"PASSED\"/><key name=\"Reallocated_Sector_Ct\" value=\"0\"/><key name=\"Power_On_Hours\" value=\"39241\"/><key name=\"Power_Cycle_Count\" value=\"23\"/><key name=\"Power-Off_Retract_Count\" value=\"13\"/><key name=\"Temperature_Celsius\" value=\"30\"/><key name=\"Total_LBAs_Written\" value=\"732394\"/><key name=\"Total_LBAs_Read\" value=\"225803\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "monitor system, SNS 5.0.10 (8 mem values)",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "monitor system",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "SNS_sslclient=U05TK3Y1L2Nvb2tpZQ==",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000005",
+          "body": "<?xml version=\"1.0\"?>\r\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Début\"><data format=\"section\"><section title=\"STAT_Result\"><key name=\"date\" value=\"2026-11-30 16:13:24\"/><key name=\"uptime\" value=\"0:8:27:36\"/><key name=\"mem\" value=\"2,0,2\"/><key name=\"stattime\" value=\"2026-11-30 07:46:12\"/><key name=\"CPUthermal\" value=\"28,28,28,27,28,28,28,28\"/><key name=\"temperature\" value=\"28\"/><key name=\"CPU\" value=\"0,1,1\"/><key name=\"CPU0\" value=\"0,1,0\"/><key name=\"CPU1\" value=\"0,1,0\"/><key name=\"CPU2\" value=\"0,0,0\"/><key name=\"CPU3\" value=\"0,1,0\"/><key name=\"CPU4\" value=\"0,0,2\"/><key name=\"CPU5\" value=\"0,0,2\"/><key name=\"CPU6\" value=\"0,1,2\"/><key name=\"CPU7\" value=\"0,0,1\"/><key name=\"usermem\" value=\"6\"/><key name=\"log\" value=\"38\"/></section><section title=\"SMART_ada0\"><key name=\"DiskHealth\" value=\"PASSED\"/><key name=\"Reallocated_Sector_Ct\" value=\"0\"/><key name=\"Power_On_Hours\" value=\"39241\"/><key name=\"Power_Cycle_Count\" value=\"23\"/><key name=\"Power-Off_Retract_Count\" value=\"13\"/><key name=\"Temperature_Celsius\" value=\"30\"/><key name=\"Total_LBAs_Written\" value=\"732394\"/><key name=\"Total_LBAs_Read\" value=\"225803\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "monitor system, unexpected mem format",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "monitor system",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=ABCDE12345",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
           "crudKey": "id",
           "callbacks": []
         }

@@ -1,5 +1,5 @@
 #
-# Copyright 2024 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -24,7 +24,8 @@ use strict;
 use warnings;
 use centreon::plugins::http;
 use centreon::plugins::statefile;
-use Digest::MD5 qw(md5_hex);
+use centreon::plugins::misc qw(is_empty);
+use Digest::SHA qw(sha256_hex);
 use MIME::Base64;
 use XML::LibXML::Simple;
 use URI::Encode;
@@ -168,15 +169,15 @@ my $map_api_msg = {
 sub get_session_id {
     my ($self, %options) = @_;
 
-    my $has_cache_file = $self->{cache}->read(statefile => 'stormshield_' . md5_hex($self->get_connection_info() . '_' . $self->{api_username}));
+    my $has_cache_file = $self->{cache}->read(statefile => 'stormshield_' . sha256_hex($self->get_connection_info() . '_' . $self->{api_username}));
     my $session_id = $self->{cache}->get(name => 'session_id');
     my $cookie = $self->{cache}->get(name => 'cookie');
-    my $md5_secret_cache = $self->{cache}->get(name => 'md5_secret');
-    my $md5_secret = md5_hex($self->{api_username} . $self->{api_password});
+    my $secret_cache = $self->{cache}->get(name => 'secret_hash');
+    my $secret = sha256_hex($self->{api_username} . $self->{api_password});
 
     if ($has_cache_file == 0 ||
         !defined($session_id) ||
-        (defined($md5_secret_cache) && $md5_secret_cache ne $md5_secret)
+        (defined($secret_cache) && $secret_cache ne $secret)
         ) {
         my $json_request = {
             username => $self->{api_username},
@@ -208,13 +209,11 @@ sub get_session_id {
         $cookie = '';
         foreach (@cookies) {
             # SNS version < 5: NETASQ_sslclient, SNS version >= 5: SNS_sslclient
-            $cookie = $1 if (/((?:NETASQ|SNS)_sslclient=.+?);/);
+            $cookie = $1 if (/((?:NETASQ|SNS)_sslclient=[^;]+)/);
         }
 
-        if (!defined($cookie) || $cookie eq '') {
-            $self->{output}->add_option_msg(short_msg => 'Cannot get cookie');
-            $self->{output}->option_exit();
-        }
+        $self->{output}->option_exit(short_msg => 'Cannot get cookie')
+            if (is_empty($cookie));
 
         ($content) = $self->{http}->request(
             method => 'POST',
@@ -245,7 +244,7 @@ sub get_session_id {
             updated => time(),
             cookie => $cookie,
             session_id => $session_id,
-            md5_secret => $md5_secret
+            secret_hash => $secret
         };
         $self->{cache}->write(data => $datas);
     }
