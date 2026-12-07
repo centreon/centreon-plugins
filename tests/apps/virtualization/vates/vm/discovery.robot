@@ -30,3 +30,5 @@ Discovery ${tc}
     ...    "discovered_items":2
     ...    2    --filter-power-states=Running
     ...    "discovered_items":1
+    ...    3    --filter-power-states=Running
+    ...    "ip_addresses":\\\\["192.168.122.2","fe80::c4eb:d6ff:fec6:41f3","10.0.0.2"\\\\],"main_ip_address":"192.168.122.2"
