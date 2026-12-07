@@ -186,11 +186,44 @@
       const percent = ratio * 100;
       const text = (percent > 0 ? "+" : percent < 0 ? "−" : "±") + Math.abs(percent).toFixed(Math.abs(percent) < 10 ? 2 : 1) + " %";
       const cls = percent >= 0.5 ? "worse" : percent <= -0.5 ? "better" : "";
-      return `<span class="${cls}">${text}</span>`;
+      return h("span", { class: cls }, text);
     }
 
-    function escapeHtml(text) {
-      return String(text).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    // Builds an element without parsing any HTML: strings become text nodes,
+    // so the commit titles of the history never turn into markup
+    function h(tag, attributes = {}, ...children) {
+      const element = document.createElement(tag);
+      for (const [key, value] of Object.entries(attributes)) {
+        if (value !== null && value !== undefined) element.setAttribute(key, value);
+      }
+      element.append(...children.flat().filter(child => child !== null && child !== undefined && child !== ""));
+      return element;
+    }
+
+    // Only web URLs are followed: a javascript: URL would run in the page
+    function safeUrl(url) {
+      try {
+        const parsed = new URL(url, window.location.href);
+        return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function link(url, ...children) {
+      const href = safeUrl(url);
+      return href ? h("a", { href }, ...children) : h("span", {}, ...children);
+    }
+
+    function openUrl(url) {
+      const href = safeUrl(url);
+      if (href) window.open(href, "_blank", "noopener");
+    }
+
+    function swatch(target) {
+      const element = h("span", { class: target.dashed ? "swatch dashed" : "swatch" });
+      element.style.borderColor = target.color;
+      return element;
     }
 
     function shortDate(iso) { return iso.slice(0, 10); }
@@ -268,10 +301,10 @@
 
       const section = document.createElement("section");
       section.className = "chart";
-      section.innerHTML = `<h2>${escapeHtml(metric.label)}</h2><p class="help">${escapeHtml(metric.help)}</p>`;
+      section.append(h("h2", {}, metric.label), h("p", { class: "help" }, metric.help));
       container.appendChild(section);
       if (series.length === 0) {
-        section.insertAdjacentHTML("beforeend", `<p class="empty">No ${escapeHtml(metric.label.toLowerCase())} measured for the selected targets on this check.</p>`);
+        section.append(h("p", { class: "empty" }, `No ${metric.label.toLowerCase()} measured for the selected targets on this check.`));
         return;
       }
 
@@ -351,14 +384,18 @@
           const value = valueOf(entry, target.id, scenario.id, metric.id);
           const before = previous ? valueOf(previous, target.id, scenario.id, metric.id) : undefined;
           const change = value !== undefined && before ? formatChange(value / before - 1) : "";
-          return `<tr><td><span class="swatch${target.dashed ? " dashed" : ""}" style="border-color:${target.color}"></span> ${escapeHtml(target.label)}</td><td class="num">${formatValue(value, metric.unit)}</td><td class="num">${change}</td></tr>`;
-        }).join("");
+          return h("tr", {},
+            h("td", {}, swatch(target), " ", target.label),
+            h("td", { class: "num" }, formatValue(value, metric.unit)),
+            h("td", { class: "num" }, change));
+        });
         const pr = entry.commit.pull_request && !entry.preview ? ` · #${entry.commit.pull_request}` : "";
-        const env = envChanges.has(index) ? `<div class="meta">Environment changed: ${escapeHtml(describeEnvironmentChange(previous.environment, entry.environment))}</div>` : "";
-        tooltip.innerHTML = `<div class="title">${escapeHtml(entry.commit.title)}</div>
-          <div class="meta">${commitLabel(entry)} · ${shortDate(entry.commit.date)}${pr}</div>${env}
-          <table>${rows}</table>
-          <div class="hint">${previous ? "Change against the previous commit. " : ""}Click to open the ${entry.preview ? "pull request" : "commit"}.</div>`;
+        tooltip.replaceChildren(
+          h("div", { class: "title" }, entry.commit.title),
+          h("div", { class: "meta" }, `${commitLabel(entry)} · ${shortDate(entry.commit.date)}${pr}`),
+          ...(envChanges.has(index) ? [h("div", { class: "meta" }, `Environment changed: ${describeEnvironmentChange(previous.environment, entry.environment)}`)] : []),
+          h("table", {}, h("tbody", {}, rows)),
+          h("div", { class: "hint" }, `${previous ? "Change against the previous commit. " : ""}Click to open the ${entry.preview ? "pull request" : "commit"}.`));
         tooltip.hidden = false;
         const box = tooltip.getBoundingClientRect();
         let left = clientX + 14, top = clientY + 14;
@@ -380,13 +417,13 @@
       }
       svg.addEventListener("mousemove", event => show(indexAt(event.clientX), event.clientX, event.clientY));
       svg.addEventListener("mouseleave", hide);
-      svg.addEventListener("click", event => window.open(entries[indexAt(event.clientX)].commit.url, "_blank", "noopener"));
+      svg.addEventListener("click", event => openUrl(entries[indexAt(event.clientX)].commit.url));
       svg.addEventListener("blur", hide);
       svg.addEventListener("keydown", event => {
         let index = current;
         if (event.key === "ArrowRight") index = current === null ? count - 1 : Math.min(count - 1, current + 1);
         else if (event.key === "ArrowLeft") index = current === null ? count - 1 : Math.max(0, current - 1);
-        else if (event.key === "Enter" && current !== null) { window.open(entries[current].commit.url, "_blank", "noopener"); return; }
+        else if (event.key === "Enter" && current !== null) { openUrl(entries[current].commit.url); return; }
         else if (event.key === "Escape") { hide(); return; }
         else return;
         event.preventDefault();
@@ -412,18 +449,20 @@
         }
         const sha = entry.commit.sha;
         const pr = entry.commit.pull_request && !entry.preview
-          ? ` <a href="${escapeHtml(state.history.repository)}/pull/${entry.commit.pull_request}">#${entry.commit.pull_request}</a>` : "";
+          ? [" ", link(`${state.history.repository}/pull/${entry.commit.pull_request}`, `#${entry.commit.pull_request}`)] : [];
         const env = envChanges.has(index)
-          ? `<br><span class="env">Environment changed: ${escapeHtml(describeEnvironmentChange(entries[index - 1].environment, entry.environment))}</span>` : "";
-        const change = largest === null ? "–" : `${formatChange(largest)} <span class="env">${escapeHtml(where)}</span>`;
+          ? [h("br"), h("span", { class: "env" }, `Environment changed: ${describeEnvironmentChange(entries[index - 1].environment, entry.environment)}`)] : [];
+        const change = largest === null ? ["–"] : [formatChange(largest), " ", h("span", { class: "env" }, where)];
         const commit = entry.preview
-          ? `<a href="${escapeHtml(entry.commit.url)}">PR #${entry.commit.pull_request}</a>`
-          : `<a href="${escapeHtml(entry.commit.url)}"><code>${sha.slice(0, 7)}</code></a>${pr}`;
-        return `<tr${entry.preview ? ' class="preview"' : ""}><td class="date">${shortDate(entry.commit.date)}</td>
-          <td>${commit}</td>
-          <td>${escapeHtml(entry.commit.title)}${env}</td><td class="change">${change}</td></tr>`;
+          ? [link(entry.commit.url, `PR #${entry.commit.pull_request}`)]
+          : [link(entry.commit.url, h("code", {}, sha.slice(0, 7))), ...pr];
+        return h("tr", { class: entry.preview ? "preview" : null },
+          h("td", { class: "date" }, shortDate(entry.commit.date)),
+          h("td", {}, commit),
+          h("td", {}, entry.commit.title, env),
+          h("td", { class: "change" }, change));
       });
-      document.getElementById("commits").innerHTML = rows.reverse().join("");
+      document.getElementById("commits").replaceChildren(...rows.reverse());
     }
 
     function renderPreview(entries) {
@@ -431,10 +470,13 @@
       const element = document.getElementById("preview");
       if (!last || !last.preview) return;
       const base = entries.length > 1 ? entries[entries.length - 2] : null;
-      element.innerHTML = `Preview of pull request <a href="${escapeHtml(last.commit.url)}">#${last.commit.pull_request}</a>, ${escapeHtml(last.commit.title)}. `
-        + "Its last point, circled, is the pull request merged into develop, "
-        + (base ? `after <code>${base.commit.sha.slice(0, 7)}</code>, the last measured commit of develop it is based on.` : "with no measured commit of develop to compare with.")
-        + " Nothing of it is published.";
+      element.replaceChildren(
+        "Preview of pull request ", link(last.commit.url, `#${last.commit.pull_request}`),
+        `, ${last.commit.title}. Its last point, circled, is the pull request merged into develop, `,
+        ...(base
+          ? ["after ", h("code", {}, base.commit.sha.slice(0, 7)), ", the last measured commit of develop it is based on."]
+          : ["with no measured commit of develop to compare with."]),
+        " Nothing of it is published.");
       element.hidden = false;
     }
 
@@ -443,7 +485,7 @@
       renderPreview(entries);
       const envChanges = environmentChanges(entries);
       const container = document.getElementById("charts");
-      container.innerHTML = "";
+      container.replaceChildren();
       tooltip.hidden = true;
       const scenario = SCENARIOS.find(s => s.id === state.scenario);
       document.getElementById("check-help").textContent = scenario.help;
@@ -461,9 +503,9 @@
       }
       const fieldset = document.getElementById("targets");
       for (const target of TARGETS) {
-        const label = document.createElement("label");
-        label.innerHTML = `<input type="checkbox" value="${target.id}" checked> <span class="swatch${target.dashed ? " dashed" : ""}" style="border-color:${target.color}"></span> ${escapeHtml(target.label)}`;
-        label.querySelector("input").addEventListener("change", event => {
+        const checkbox = h("input", { type: "checkbox", value: target.id, checked: "" });
+        const label = h("label", {}, checkbox, " ", swatch(target), " ", target.label);
+        checkbox.addEventListener("change", event => {
           if (event.target.checked) state.targets.add(target.id); else state.targets.delete(target.id);
           render();
         });
