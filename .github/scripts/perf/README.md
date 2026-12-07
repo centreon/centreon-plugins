@@ -72,6 +72,29 @@ also keeps a copy as the `perf-history` artifact. To restore it, dispatch
 
 To measure a past commit of `develop`, dispatch `perf.yml` with its SHA.
 
+### Simulating the publication locally
+
+After `run.sh`, these commands rebuild the site in `perf-work/sim/site`, with
+the measurements given to two past commits so that the charts have two points:
+
+```bash
+W=perf-work/sim
+URL=https://github.com/centreon/centreon-plugins
+P=.github/scripts/perf/perf_history.py
+for sha in $(git rev-parse HEAD~2 HEAD~1); do
+  python3 -I "${P}" entry --runs perf-work/out/runs.csv \
+    --environment perf-work/out/environment.json --repository-dir . \
+    --repository-url "${URL}" --sha "${sha}" --output "${W}/entry-${sha}.json"
+  python3 -I "${P}" merge --history "${W}/site/perf/data.json" \
+    --entry "${W}/entry-${sha}.json" --repository-url "${URL}"
+done
+cp .github/pages/perf/index.html "${W}/site/perf/"
+python3 -m http.server -d "${W}/site" 8000
+```
+
+The page is then at <http://localhost:8000/perf/>. It loads `data.json` with
+`fetch`, which needs an HTTP server: opened as a file, it shows nothing.
+
 ## Pull requests
 
 `perf.yml` also measures the pull requests that touch the same paths. It
@@ -85,3 +108,22 @@ values are those the pull request would have once merged.
 - the `perf-report` artifact holds the page, with the history embedded and the
   pull request as its last point. Unzip it and open `index.html`: it needs no
   network access.
+
+To simulate a pull request, after the commands of
+[Simulating the publication locally](#simulating-the-publication-locally):
+
+```bash
+python3 -I "${P}" entry --runs perf-work/out/runs.csv \
+  --environment perf-work/out/environment.json --repository-dir . \
+  --repository-url "${URL}" --sha "$(git rev-parse HEAD)" \
+  --pull-request 9999 --title 'Test pull request' --output "${W}/entry-pr.json"
+python3 -I "${P}" compare --history "${W}/site/perf/data.json" \
+  --entry "${W}/entry-pr.json" --repository-dir . --base HEAD~1 \
+  --page .github/pages/perf/index.html --report "${W}/report.md" \
+  --preview-dir "${W}/perf-report"
+```
+
+`report.md` is the job summary, and `perf-report/index.html` the page of the
+artifact. With the same `runs.csv` as the history, every change is +0.00%: edit
+some values in a copy of it to see the report flag them. A `--history` that does
+not exist shows the report of a first run, with nothing to compare with.

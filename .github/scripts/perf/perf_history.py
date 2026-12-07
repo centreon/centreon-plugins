@@ -35,6 +35,7 @@ import re
 import subprocess
 from collections import defaultdict
 from statistics import median
+from typing import TextIO
 
 # Squash merges end their title with "(#1234)", merge commits start with
 # "Merge pull request #1234"
@@ -92,6 +93,12 @@ def build_entry(
     return entry
 
 
+def open_for_writing(path: str) -> TextIO:
+    """Opens a file for writing, creating its directory when missing."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    return open(path, "w")
+
+
 def merge(history_path: str, entry_path: str, repository_url: str) -> None:
     try:
         with open(history_path) as history_file:
@@ -107,7 +114,7 @@ def merge(history_path: str, entry_path: str, repository_url: str) -> None:
     # merge commits alike
     entries.sort(key=lambda known: known["commit"]["date"])
     history["entries"] = entries
-    with open(history_path, "w") as history_file:
+    with open_for_writing(history_path) as history_file:
         json.dump(history, history_file, indent=1)
         history_file.write("\n")
 
@@ -176,7 +183,7 @@ def write_report(report_path: str, baseline: dict | None, entry: dict) -> None:
             lines += ["No change of 0.5% or more.", ""]
         lines += ["<details><summary>Every value</summary>", "", *markdown_table(rows), "", "</details>", ""]
     lines.append("Download the `perf-report` artifact of this run and open its `index.html` to see the charts, the pull request being their last point.")
-    with open(report_path, "w") as report:
+    with open_for_writing(report_path) as report:
         report.write("\n".join(lines) + "\n")
 
 
@@ -240,7 +247,7 @@ def main() -> None:
 
     if args.command == "entry":
         built = build_entry(args.runs, args.environment, args.repository_dir, args.sha, args.repository_url, args.pull_request, args.title)
-        with open(args.output, "w") as output:
+        with open_for_writing(args.output) as output:
             json.dump(built, output, indent=1)
             output.write("\n")
     elif args.command == "merge":
