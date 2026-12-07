@@ -1,5 +1,5 @@
 #
-# Copyright 2026 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -24,12 +24,13 @@ use base qw(centreon::plugins::templates::counter);
 
 use strict;
 use warnings;
+use centreon::plugins::constants qw(:counters :values);
 
 sub set_counters {
     my ($self, %options) = @_;
     
     $self->{maps_counters_type} = [
-        { name => 'metrics', type => 1, message_multiple => 'User journey is OK', cb_prefix_output => 'prefix_output', skipped_code => { -10 => 1 } }
+        { name => 'metrics', type => COUNTER_TYPE_INSTANCE, message_multiple => 'User journey is OK', cb_prefix_output => 'prefix_output', skipped_code => { NO_VALUE() => 1 } }
     ];
 
 
@@ -122,9 +123,9 @@ sub new {
     
     $options{options}->add_options(arguments => {
         "show-interactions" => { name => 'add_interactions' },
-        "journey-id:s"      => { name => 'journey_id',      default => '' },
-        "site-id:s"         => { name => 'site_id',         default => '' },
-        "timeframe:s"       => { name => 'timeframe',       default => '300' }
+        "journey-id:s"      => { name => 'journey_id',      not_empty => 1 },
+        "site-id:s"         => { name => 'site_id',         not_empty => 1 },
+        "timeframe:s"       => { name => 'timeframe',       default => '86400' }
     });
    
     return $self;
@@ -135,15 +136,6 @@ sub check_options {
     $self->SUPER::check_options(%options);
 
     $self->{$_} = $self->{option_results}->{$_} foreach qw/journey_id site_id timeframe/;
-
-    if ($self->{journey_id} eq '') {
-        $self->{output}->add_option_msg(short_msg => "Need to specify --journey-id option.");
-        $self->{output}->option_exit();
-    }
-    if ($self->{site_id} eq '') {
-        $self->{output}->add_option_msg(short_msg => "Need to specify --site-id option.");
-        $self->{output}->option_exit();
-    }
 }
 
 sub manage_selection {
@@ -185,16 +177,19 @@ sub manage_selection {
 
     my $results = $options{custom}->get_data_export_api(data => $self->{resources_payload});
 
+    my $values = 0;
     foreach my $result (@{$results->{resources}}) {
-        $self->{metrics}->{$result->{id}}->{display} = $result->{type} . "_" . $result->{name};
-        $self->{metrics}->{$result->{id}}->{name} = $result->{name};
-        $self->{metrics}->{$result->{id}}->{type} = $result->{type};
+        my $key = $result->{type} . '_' . $result->{id};
+        $self->{metrics}->{$key}->{display} = $result->{type} . "_" . $result->{name};
+        $self->{metrics}->{$key}->{name} = $result->{name};
+        $self->{metrics}->{$key}->{type} = $result->{type};
         foreach my $metric (@{$result->{metrics}}) {
             my $timestamp = 0;
             foreach my $timeserie (@{$metric->{values}}) {
                 if ($timeserie->{timestamp} > $timestamp) {
-                    $self->{metrics}->{$result->{id}}->{$metric->{name}} = $timeserie->{average};
+                    $self->{metrics}->{$key}->{$metric->{name}} = $timeserie->{average};
                     $timestamp = $timeserie->{timestamp};
+                    $values++;
                 }
             }
         }
@@ -202,6 +197,8 @@ sub manage_selection {
 
     $self->{output}->option_exit(short_msg => "Couldn't get statistics for user journey id ".$self->{journey_id}." and site id ".$self->{site_id})
         if (scalar(keys %{$self->{metrics}}) <= 0);
+    $self->{output}->option_exit(short_msg => 'No data for user journey id ' . $self->{journey_id} . ' within the last ' . $self->{timeframe} . ' seconds')
+        if ($values == 0);
 }
 
 1;
@@ -228,7 +225,8 @@ Also monitor interactions (scenario's steps) of a user journey.
 
 =item B<--timeframe>
 
-Set timeframe in seconds (default: 300).
+Set timeframe in seconds (default: 86400).
+Only the most recent value within the timeframe is kept.
 
 =item B<--warning-journey-performance-score>
 

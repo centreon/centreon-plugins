@@ -85,7 +85,7 @@ sub new {
     bless $self, $class;
     
     $options{options}->add_options(arguments => {
-        "site-id:s"   => { name => 'site_id',   default => '' },
+        "site-id:s"   => { name => 'site_id',   not_empty => 1 },
         "timeframe:s" => { name => 'timeframe', default => '86400' }
     });
    
@@ -97,11 +97,6 @@ sub check_options {
     $self->SUPER::check_options(%options);
 
     $self->{$_} = $self->{option_results}->{$_} foreach qw/site_id timeframe/;
-
-    if ($self->{site_id} eq '') {
-        $self->{output}->add_option_msg(short_msg => "Need to specify --site-id option.");
-        $self->{output}->option_exit();
-    }   
 }
 
 sub manage_selection {

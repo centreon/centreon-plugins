@@ -1,5 +1,5 @@
 #
-# Copyright 2026 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -31,7 +31,7 @@ sub new {
     bless $self, $class;
 
     $options{options}->add_options(arguments => {
-        'site-id:s' => { name => 'site_id', default => '' },
+        'site-id:s' => { name => 'site_id', not_empty => 1 },
     });
 
     return $self;
@@ -40,11 +40,6 @@ sub new {
 sub check_options {
     my ($self, %options) = @_;
     $self->SUPER::init(%options);
-
-    if ($self->{option_results}->{site_id} eq '') {
-        $self->{output}->add_option_msg(short_msg => "Need to specify --site-id option.");
-        $self->{output}->option_exit();
-    }
 
     $self->{site_id} = $self->{option_results}->{site_id};
 }

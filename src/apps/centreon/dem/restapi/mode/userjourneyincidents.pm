@@ -24,6 +24,7 @@ use base qw(centreon::plugins::templates::counter);
 
 use strict;
 use warnings;
+use centreon::plugins::constants qw(:counters);
 use centreon::plugins::templates::catalog_functions qw(catalog_status_threshold_ng);
 
 sub prefix_output {
@@ -41,7 +42,7 @@ sub prefix_output_global {
 sub custom_duration_output {
     my ($self, %options) = @_;
 
-    if ($self->{result_values}->{status} =~ 'Open') {
+    if ($self->{result_values}->{status} eq 'open') {
         return sprintf(
             'start time: %s, duration: %s',
             $self->{result_values}->{start_time},
@@ -61,8 +62,8 @@ sub set_counters {
     my ($self, %options) = @_;
     
     $self->{maps_counters_type} = [
-        { name => 'global', type => 0, cb_prefix_output => 'prefix_output_global' },
-        { name => 'incidents', type => 1, message_multiple => 'No ongoing incident', cb_prefix_output => 'prefix_output' }
+        { name => 'global', type => COUNTER_TYPE_GLOBAL, cb_prefix_output => 'prefix_output_global' },
+        { name => 'incidents', type => COUNTER_TYPE_INSTANCE, message_multiple => 'No ongoing incident', cb_prefix_output => 'prefix_output' }
     ];
 
     $self->{maps_counters}->{global} = [
@@ -80,7 +81,7 @@ sub set_counters {
     $self->{maps_counters}->{incidents} = [
         {
             label            => 'incident-status',
-            type             => 2,
+            type             => COUNTER_KIND_TEXT,
             warning_default  => '',
             critical_default => '%{status} =~ "open"',
             set              => {
@@ -92,7 +93,7 @@ sub set_counters {
         },
         {
             label            => 'incident-type',
-            type             => 2,
+            type             => COUNTER_KIND_TEXT,
             warning_default  => '',
             critical_default => '',
             set              => {
@@ -120,8 +121,8 @@ sub new {
     
     $options{options}->add_options(arguments => {
         "ignore-closed" => { name => 'ignore_closed' },
-        "journey-id:s"  => { name => 'journey_id',    default => '' },
-        "site-id:s"     => { name => 'site_id',       default => '' },
+        "journey-id:s"  => { name => 'journey_id',    not_empty => 1 },
+        "site-id:s"     => { name => 'site_id',       not_empty => 1 },
         "timeframe:s"   => { name => 'timeframe',     default => '300' }
     });
    
@@ -133,15 +134,6 @@ sub check_options {
     $self->SUPER::check_options(%options);
 
     $self->{$_} = $self->{option_results}->{$_} foreach qw/journey_id site_id timeframe/;
-
-    if ($self->{site_id} eq '') {
-        $self->{output}->add_option_msg(short_msg => "Need to specify --site-id option.");
-        $self->{output}->option_exit();
-    }
-    if ($self->{journey_id} eq '') {
-        $self->{output}->add_option_msg(short_msg => "Need to specify --journey-id option.");
-        $self->{output}->option_exit();
-    }
 }
 
 sub manage_selection {
