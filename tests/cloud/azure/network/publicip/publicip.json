@@ -1,0 +1,152 @@
+{
+    "uuid": "7c144ce3-e994-4a5c-9d79-fa9a3828828e",
+    "lastMigration": 32,
+    "name": "Azure Public IP",
+    "endpointPrefix": "",
+    "latency": 0,
+    "port": 3010,
+    "hostname": "",
+    "folders": [],
+    "routes": [
+        {
+            "uuid": "641e74dd-f03c-41ed-a1e0-5223186f1523",
+            "type": "http",
+            "documentation": "Public IP address traffic metrics",
+            "method": "get",
+            "endpoint": "subscriptions/:subscriptionId/resourceGroups/:resourceGroup/providers/Microsoft.Network/publicIPAddresses/:publicIp/providers/microsoft.insights/metrics",
+            "responses": [
+                {
+                    "uuid": "ea1873d7-590b-4846-afa9-70549b72f1c0",
+                    "body": "{\n  \"cost\": 14,\n  \"timespan\": \"2026-12-01T10:00:00Z/2026-12-01T10:15:00Z\",\n  \"interval\": \"PT5M\",\n  \"value\": [\n    {\n      \"id\": \"/subscriptions/subscription/resourceGroups/resource-group/providers/Microsoft.Network/publicIPAddresses/publicip1/providers/Microsoft.Insights/metrics/ByteCount\",\n      \"type\": \"Microsoft.Insights/metrics\",\n      \"name\": {\n        \"value\": \"ByteCount\",\n        \"localizedValue\": \"Byte Count\"\n      },\n      \"displayDescription\": \"Total number of Bytes transmitted within time period\",\n      \"unit\": \"Bytes\",\n      \"timeseries\": [\n        {\n          \"metadatavalues\": [\n            {\n              \"name\": {\n                \"value\": \"port\",\n                \"localizedValue\": \"port\"\n              },\n              \"value\": \"443\"\n            }\n          ],\n          \"data\": [\n            {\n              \"timeStamp\": \"2026-12-01T10:00:00Z\",\n              \"total\": 524288,\n              \"maximum\": 524288,\n              \"average\": 524288\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:05:00Z\",\n              \"total\": 262144,\n              \"maximum\": 262144,\n              \"average\": 262144\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:10:00Z\",\n              \"total\": 131072,\n              \"maximum\": 131072,\n              \"average\": 131072\n            }\n          ]\n        }\n      ],\n      \"errorCode\": \"Success\"\n    },\n    {\n      \"id\": \"/subscriptions/subscription/resourceGroups/resource-group/providers/Microsoft.Network/publicIPAddresses/publicip1/providers/Microsoft.Insights/metrics/PacketCount\",\n      \"type\": \"Microsoft.Insights/metrics\",\n      \"name\": {\n        \"value\": \"PacketCount\",\n        \"localizedValue\": \"Packet Count\"\n      },\n      \"displayDescription\": \"Total number of Packets transmitted within time period\",\n      \"unit\": \"Count\",\n      \"timeseries\": [\n        {\n          \"metadatavalues\": [\n            {\n              \"name\": {\n                \"value\": \"port\",\n                \"localizedValue\": \"port\"\n              },\n              \"value\": \"443\"\n            }\n          ],\n          \"data\": [\n            {\n              \"timeStamp\": \"2026-12-01T10:00:00Z\",\n              \"total\": 400,\n              \"maximum\": 400,\n              \"average\": 400\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:05:00Z\",\n              \"total\": 300,\n              \"maximum\": 300,\n              \"average\": 300\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:10:00Z\",\n              \"total\": 200,\n              \"maximum\": 200,\n              \"average\": 200\n            }\n          ]\n        }\n      ],\n      \"errorCode\": \"Success\"\n    },\n    {\n      \"id\": \"/subscriptions/subscription/resourceGroups/resource-group/providers/Microsoft.Network/publicIPAddresses/publicip1/providers/Microsoft.Insights/metrics/SynCount\",\n      \"type\": \"Microsoft.Insights/metrics\",\n      \"name\": {\n        \"value\": \"SynCount\",\n        \"localizedValue\": \"SYN Count\"\n      },\n      \"displayDescription\": \"Total number of SYN Packets transmitted within time period\",\n      \"unit\": \"Count\",\n      \"timeseries\": [\n        {\n          \"metadatavalues\": [\n            {\n              \"name\": {\n                \"value\": \"port\",\n                \"localizedValue\": \"port\"\n              },\n              \"value\": \"443\"\n            }\n          ],\n          \"data\": [\n            {\n              \"timeStamp\": \"2026-12-01T10:00:00Z\",\n              \"total\": 10,\n              \"maximum\": 10,\n              \"average\": 10\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:05:00Z\",\n              \"total\": 20,\n              \"maximum\": 20,\n              \"average\": 20\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:10:00Z\",\n              \"total\": 30,\n              \"maximum\": 30,\n              \"average\": 30\n            }\n          ]\n        }\n      ],\n      \"errorCode\": \"Success\"\n    }\n  ],\n  \"namespace\": \"Microsoft.Network/publicIPAddresses\",\n  \"resourceregion\": \"westeurope\"\n}",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [
+                        {
+                            "target": "query",
+                            "modifier": "$filter",
+                            "value": "Port eq '443'",
+                            "invert": false,
+                            "operator": "equals"
+                        }
+                    ],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": false,
+                    "crudKey": "id",
+                    "callbacks": []
+                },
+                {
+                    "uuid": "916142c0-3939-4f30-be54-373f3814b914",
+                    "body": "{\n  \"cost\": 14,\n  \"timespan\": \"2026-12-01T10:00:00Z/2026-12-01T10:15:00Z\",\n  \"interval\": \"PT5M\",\n  \"value\": [\n    {\n      \"id\": \"/subscriptions/subscription/resourceGroups/resource-group/providers/Microsoft.Network/publicIPAddresses/publicip1/providers/Microsoft.Insights/metrics/ByteCount\",\n      \"type\": \"Microsoft.Insights/metrics\",\n      \"name\": {\n        \"value\": \"ByteCount\",\n        \"localizedValue\": \"Byte Count\"\n      },\n      \"displayDescription\": \"Total number of Bytes transmitted within time period\",\n      \"unit\": \"Bytes\",\n      \"timeseries\": [\n        {\n          \"metadatavalues\": [],\n          \"data\": [\n            {\n              \"timeStamp\": \"2026-12-01T10:00:00Z\",\n              \"total\": 1048576,\n              \"maximum\": 1048576,\n              \"average\": 1048576\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:05:00Z\",\n              \"total\": 2097152,\n              \"maximum\": 2097152,\n              \"average\": 2097152\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:10:00Z\",\n              \"total\": 524288,\n              \"maximum\": 524288,\n              \"average\": 524288\n            }\n          ]\n        }\n      ],\n      \"errorCode\": \"Success\"\n    },\n    {\n      \"id\": \"/subscriptions/subscription/resourceGroups/resource-group/providers/Microsoft.Network/publicIPAddresses/publicip1/providers/Microsoft.Insights/metrics/PacketCount\",\n      \"type\": \"Microsoft.Insights/metrics\",\n      \"name\": {\n        \"value\": \"PacketCount\",\n        \"localizedValue\": \"Packet Count\"\n      },\n      \"displayDescription\": \"Total number of Packets transmitted within time period\",\n      \"unit\": \"Count\",\n      \"timeseries\": [\n        {\n          \"metadatavalues\": [],\n          \"data\": [\n            {\n              \"timeStamp\": \"2026-12-01T10:00:00Z\",\n              \"total\": 2500,\n              \"maximum\": 2500,\n              \"average\": 2500\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:05:00Z\",\n              \"total\": 3100,\n              \"maximum\": 3100,\n              \"average\": 3100\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:10:00Z\",\n              \"total\": 1900,\n              \"maximum\": 1900,\n              \"average\": 1900\n            }\n          ]\n        }\n      ],\n      \"errorCode\": \"Success\"\n    },\n    {\n      \"id\": \"/subscriptions/subscription/resourceGroups/resource-group/providers/Microsoft.Network/publicIPAddresses/publicip1/providers/Microsoft.Insights/metrics/SynCount\",\n      \"type\": \"Microsoft.Insights/metrics\",\n      \"name\": {\n        \"value\": \"SynCount\",\n        \"localizedValue\": \"SYN Count\"\n      },\n      \"displayDescription\": \"Total number of SYN Packets transmitted within time period\",\n      \"unit\": \"Count\",\n      \"timeseries\": [\n        {\n          \"metadatavalues\": [],\n          \"data\": [\n            {\n              \"timeStamp\": \"2026-12-01T10:00:00Z\",\n              \"total\": 120,\n              \"maximum\": 120,\n              \"average\": 120\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:05:00Z\",\n              \"total\": 80,\n              \"maximum\": 80,\n              \"average\": 80\n            },\n            {\n              \"timeStamp\": \"2026-12-01T10:10:00Z\",\n              \"total\": 100,\n              \"maximum\": 100,\n              \"average\": 100\n            }\n          ]\n        }\n      ],\n      \"errorCode\": \"Success\"\n    }\n  ],\n  \"namespace\": \"Microsoft.Network/publicIPAddresses\",\n  \"resourceregion\": \"westeurope\"\n}",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": true,
+                    "crudKey": "id",
+                    "callbacks": []
+                }
+            ],
+            "responseMode": null
+        },
+        {
+            "uuid": "d3f886dc-3180-4b06-9da8-ff95b7000929",
+            "type": "http",
+            "documentation": "Azure login",
+            "method": "post",
+            "endpoint": "login/:tenant/oauth2/token",
+            "responses": [
+                {
+                    "uuid": "2cc27ac6-22f9-4f62-813a-63f1accbf90e",
+                    "body": "{\n  \"access_token\": \"token\",\n  \"expires_on\": \"{{ faker 'string.numeric' 10 }}\"\n}",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": true,
+                    "crudKey": "id",
+                    "callbacks": []
+                }
+            ],
+            "responseMode": null
+        }
+    ],
+    "rootChildren": [
+        {
+            "type": "route",
+            "uuid": "641e74dd-f03c-41ed-a1e0-5223186f1523"
+        },
+        {
+            "type": "route",
+            "uuid": "d3f886dc-3180-4b06-9da8-ff95b7000929"
+        }
+    ],
+    "proxyMode": false,
+    "proxyHost": "",
+    "proxyRemovePrefix": false,
+    "tlsOptions": {
+        "enabled": false,
+        "type": "CERT",
+        "pfxPath": "",
+        "certPath": "",
+        "keyPath": "",
+        "caPath": "",
+        "passphrase": ""
+    },
+    "cors": true,
+    "headers": [
+        {
+            "key": "Content-Type",
+            "value": "application/json"
+        },
+        {
+            "key": "Access-Control-Allow-Origin",
+            "value": "*"
+        },
+        {
+            "key": "Access-Control-Allow-Methods",
+            "value": "GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS"
+        },
+        {
+            "key": "Access-Control-Allow-Headers",
+            "value": "Content-Type, Origin, Accept, Authorization, Content-Length, X-Requested-With"
+        }
+    ],
+    "proxyReqHeaders": [
+        {
+            "key": "",
+            "value": ""
+        }
+    ],
+    "proxyResHeaders": [
+        {
+            "key": "",
+            "value": ""
+        }
+    ],
+    "data": [],
+    "callbacks": []
+}
