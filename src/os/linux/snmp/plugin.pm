@@ -18,7 +18,6 @@
 # limitations under the License.
 #
 #
-# MON-217868 temporary: trigger plugin tests
 package os::linux::snmp::plugin;
 
 use strict;
