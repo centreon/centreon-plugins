@@ -31,8 +31,7 @@ use centreon::plugins::constants qw(:counters :values);
 sub custom_status_output {
     my ($self, %options) = @_;
 
-    return 'state : ' . $self->{result_values}->{state}
-        . ' [tags: ' . ($self->{result_values}->{tags} // '') . ']';
+    return 'state : ' . $self->{result_values}->{state};
 }
 
 sub custom_memory_perfdata {
@@ -203,7 +202,8 @@ sub set_counters {
 
     $self->{maps_counters}->{nodes} = [
         { label => 'node-status', type => COUNTER_KIND_TEXT, set => {
-                key_values => [ { name => 'state' }, { name => 'name' }, { name => 'tags' } ],
+                # nodes have no tags: a 'tags' key value is never defined and would skip the counter
+                key_values => [ { name => 'state' }, { name => 'name' } ],
                 closure_custom_output => $self->can('custom_status_output'),
                 closure_custom_threshold_check => \&catalog_status_threshold_ng
             }
