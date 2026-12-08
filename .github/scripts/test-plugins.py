@@ -6,6 +6,7 @@ import os
 import json
 import argparse
 import re
+import time
 
 
 def try_command(cmd, error):
@@ -30,20 +31,81 @@ def launch_snmp_sim():
     try_command(cmd=snmpsim_cmd, error="Can't launch snmpsim daemon.")
 
 
-def refresh_packet_manager(archi, logs_dir):
+# Infra guards (MON-217868): one broken runner/container used to fail every install silently.
+INSTALL_TAIL_LINES = 40
+INSTALL_RETRY_WAIT = 20
+PREFLIGHT_WAITS = [15, 45]
+MAX_CONSECUTIVE_INSTALL_FAILURES = 3
+
+
+def run_logged(commands, logs_dir):
+    # Run argv lists in order without a shell, stop at the first failure, log the output; return (status, output).
+    status, output = 0, ""
     with open(f'{logs_dir}/test-plugins-installation.log', "a") as outfile:
-        if archi == "deb":
-            outfile.write("apt-get update\n")
-            output_status = (subprocess.run(
-                "apt-get update",
-                shell=True, check=False, stderr=subprocess.STDOUT, stdout=outfile)).returncode
-        elif archi == "rpm":
+        for argv in commands:
+            result = subprocess.run(argv, check=False, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, universal_newlines=True, errors="replace")
+            outfile.write(" ".join(argv) + "\n" + result.stdout)
+            status, output = result.returncode, result.stdout
+            if status != 0:
+                break
+    return status, output
+
+
+def describe(commands):
+    return " && ".join(" ".join(argv) for argv in commands)
+
+
+def print_tail(commands, output):
+    print(f"--- last {INSTALL_TAIL_LINES} lines of: {describe(commands)}")
+    for line in output.splitlines()[-INSTALL_TAIL_LINES:]:
+        print(f"    {line}")
+    print("---")
+
+
+def refresh_commands(archi):
+    if archi == "deb":
+        return [["apt-get", "update"]]
+    elif archi == "rpm":
+        return [["dnf", "clean", "metadata"], ["dnf", "makecache"]]
+    print(f"Unknown architecture, expected deb or rpm, got {archi}. Exiting.")
+    exit(1)
+
+
+def refresh_packet_manager(archi, logs_dir):
+    # Preflight: fetch package metadata once per runner, with backoff.
+    if archi == "deb":
+        with open("/etc/apt/apt.conf.d/80-retries", "w") as conf:
+            conf.write('Acquire::Retries "3";\n')
+    commands = refresh_commands(archi)
+    for attempt, wait in enumerate(PREFLIGHT_WAITS + [None], start=1):
+        status, output = run_logged(commands, logs_dir)
+        if status == 0:
             return 0
-        else:
-            print(
-                f"Unknown architecture, expected deb or rpm, got {archi}. Exiting.")
-            exit(1)
-    return output_status
+        print(f"Package metadata refresh failed (attempt {attempt}/{len(PREFLIGHT_WAITS) + 1}, status {status})")
+        print_tail(commands, output)
+        if wait is not None:
+            time.sleep(wait)
+    return status
+
+
+def run_install(argv, archi, logs_dir):
+    # Install with a single retry after a wait and a metadata refresh; show the error on final failure.
+    commands = [argv]
+    status, output = run_logged(commands, logs_dir)
+    if status != 0:
+        print(f"Install failed (status {status}), retrying once in {INSTALL_RETRY_WAIT}s: {describe(commands)}")
+        time.sleep(INSTALL_RETRY_WAIT)
+        run_logged(refresh_commands(archi), logs_dir)
+        status, output = run_logged(commands, logs_dir)
+        if status != 0:
+            print_tail(commands, output)
+    return status
+
+
+def expand(pattern):
+    # Shell-like glob: an unmatched pattern is passed as is, so apt/dnf report it.
+    return sorted(glob.glob(pattern)) or [pattern]
 
 
 # Install plugin, from local file if build is true, from repository if false.
@@ -62,38 +124,29 @@ def install_plugin(plugin, archi, build, logs_dir, dependencies=None):
                 dep_status = install_plugin(dep, archi, True, logs_dir)
                 if dep_status != 0:
                     print(f"Warning: failed to install test dependency {dep} for {plugin}")
-    with open(f'{logs_dir}/test-plugins-installation.log', "a") as outfile:
-        if archi == "deb":
-            if build:
-                install_name = f"./{plugin.lower()}_*.deb"
-            else:
-                install_name = plugin.lower()
-            command = f"apt install -o 'Binary::apt::APT::Keep-Downloaded-Packages=1;' -y --allow-downgrades {install_name}"
-            outfile.write(command + "\n")
-            output_status = (subprocess.run(command, shell=True, check=False,
-                             stderr=subprocess.STDOUT, stdout=outfile)).returncode
-            if output_status != 0:
-                # Retry once after refreshing package metadata (handles transient mirror failures)
-                outfile.write("apt-get update (retry after failed install)\n")
-                subprocess.run("apt-get update", shell=True, check=False,
-                               stderr=subprocess.STDOUT, stdout=outfile)
-                outfile.write(command + " (retry)\n")
-                output_status = (subprocess.run(command, shell=True, check=False,
-                                 stderr=subprocess.STDOUT, stdout=outfile)).returncode
-        elif archi == "rpm":
-            if build:
-                install_name = f"./{plugin}-[0-9]*.rpm"
-            else:
-                install_name = plugin
-            command = f"dnf install --setopt=keepcache=True -y {install_name}"
-            outfile.write(command + "\n")
-            output_status = (subprocess.run(command, shell=True, check=False,
-                             stderr=subprocess.STDOUT, stdout=outfile)).returncode
-        else:
-            print(
-                f"Unknown architecture, expected deb or rpm, got {archi}. Exiting.")
-            exit(1)
-    return output_status
+    if archi == "deb":
+        targets = expand(f"./{plugin.lower()}_*.deb") if build else [plugin.lower()]
+        argv = ["apt", "install", "-o", "Binary::apt::APT::Keep-Downloaded-Packages=1;", "-y", "--allow-downgrades", *targets]
+    elif archi == "rpm":
+        targets = expand(f"./{plugin}-[0-9]*.rpm") if build else [plugin]
+        argv = ["dnf", "install", "--setopt=keepcache=True", "-y", *targets]
+    else:
+        print(
+            f"Unknown architecture, expected deb or rpm, got {archi}. Exiting.")
+        exit(1)
+    return run_install(argv, archi, logs_dir)
+
+
+def install_with_breaker(plugin, archi, build, logs_dir, dependencies, consecutive_failures):
+    # Returns (status, consecutive_failures, tripped): trips after N install failures in a row.
+    status = install_plugin(plugin, archi, build, logs_dir, dependencies)
+    consecutive_failures = consecutive_failures + 1 if status != 0 else 0
+    return status, consecutive_failures, consecutive_failures >= MAX_CONSECUTIVE_INSTALL_FAILURES
+
+
+def stop_snmpsim():
+    command = "ps -ax | grep sn[m]psim-command-respond | awk '{print $1}' | xargs kill"
+    subprocess.run(command, shell=True, check=False)
 
 def get_plugin_modes(plugin_command):
     command = f"/usr/lib/centreon/plugins/{plugin_command} --list-mode"
@@ -220,8 +273,11 @@ if __name__ == '__main__':
     error_purge = 0
     list_plugin_error = set()
 
-    # call apt update (or maybe dnf clean all if needed)
-    refresh_packet_manager(archi, logs_dir)
+    if refresh_packet_manager(archi, logs_dir) != 0:
+        print(f"::error::Infra: package metadata refresh failed {len(PREFLIGHT_WAITS) + 1} times on this runner ({archi}), no plugin tested")
+        stop_snmpsim()
+        exit(1)
+    consecutive_failures = 0
 
     # create the directory to store logs if it does not exist.
     os.makedirs("reports", exist_ok=True)
@@ -242,10 +298,15 @@ if __name__ == '__main__':
             nb_plugins += 1
 
             test_deps = plugins[plugin].get("test_dependencies", [])
-            tmp = install_plugin(plugin, archi, plugins[plugin]["build"], logs_dir, test_deps)
+            tmp, consecutive_failures, tripped = install_with_breaker(
+                plugin, archi, plugins[plugin]["build"], logs_dir, test_deps, consecutive_failures)
             if tmp > 0:
                 error_install += 1
                 list_plugin_error.add(plugin)
+                if tripped:
+                    print(f"::error::Infra: {consecutive_failures} consecutive plugin installs failed on this runner ({archi}), "
+                          f"likely a package repository/network issue: stopping (see the install output above)")
+                    break
             else:
                 if plugins[plugin]["test"]:
                     tmp = test_plugin(plugin, plugins[plugin]["command"], plugins[plugin]["perl_package"], plugins[plugin]["paths"], logs_dir, reports_dir, skip_robot_tests, args.exclude_tags if args.exclude_tags else None, args.include_tags if args.include_tags else None)
@@ -260,8 +321,7 @@ if __name__ == '__main__':
     print(f"{nb_plugins} plugins tested.\n      there was {error_install} installation error, {error_tests} test "
           f"errors, and {error_purge} removal error list of error : {list_plugin_error}", )
 
-    command = "ps -ax | grep sn[m]psim-command-respond | awk '{print $1}' | xargs kill"
-    subprocess.run(command, shell=True, check=False)
+    stop_snmpsim()
 
     if error_install != 0 or error_tests != 0 or error_purge != 0:
         exit(1)
