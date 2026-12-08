@@ -1,5 +1,5 @@
 #
-# Copyright 2020 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -33,7 +33,8 @@ sub new {
     $self->{modes} = {
         'discovery'    => 'cloud::azure::network::publicip::mode::discovery',
         'ddos-traffic' => 'cloud::azure::network::publicip::mode::ddostraffic',
-        'status'       => 'cloud::azure::network::publicip::mode::status'
+        'status'       => 'cloud::azure::network::publicip::mode::status',
+        'traffic'      => 'cloud::azure::network::publicip::mode::traffic'
     };
 
     $self->{custom_modes}->{azcli} = 'cloud::azure::custom::azcli';
