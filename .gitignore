@@ -4,7 +4,6 @@ report.html
 .editorconfig
 .idea
 .venv
-__pycache__/
 src/lib
 node_modules
 
@@ -17,3 +16,13 @@ sdks-vmware/*.zip
 
 # Builds and measurements of .github/scripts/perf (perf.yml)
 /perf-work/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
