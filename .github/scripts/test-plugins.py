@@ -38,27 +38,36 @@ PREFLIGHT_WAITS = [15, 45]
 MAX_CONSECUTIVE_INSTALL_FAILURES = 3
 
 
-def run_logged(command, logs_dir):
-    # Run a package manager command, append its output to the installation log, return (status, output).
-    result = subprocess.run(command, shell=True, check=False, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, universal_newlines=True, errors="replace")
+def run_logged(commands, logs_dir):
+    # Run argv lists in order without a shell, stop at the first failure, log the output; return (status, output).
+    status, output = 0, ""
     with open(f'{logs_dir}/test-plugins-installation.log', "a") as outfile:
-        outfile.write(command + "\n" + result.stdout)
-    return result.returncode, result.stdout
+        for argv in commands:
+            result = subprocess.run(argv, check=False, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, universal_newlines=True, errors="replace")
+            outfile.write(" ".join(argv) + "\n" + result.stdout)
+            status, output = result.returncode, result.stdout
+            if status != 0:
+                break
+    return status, output
 
 
-def print_tail(command, output):
-    print(f"--- last {INSTALL_TAIL_LINES} lines of: {command}")
+def describe(commands):
+    return " && ".join(" ".join(argv) for argv in commands)
+
+
+def print_tail(commands, output):
+    print(f"--- last {INSTALL_TAIL_LINES} lines of: {describe(commands)}")
     for line in output.splitlines()[-INSTALL_TAIL_LINES:]:
         print(f"    {line}")
     print("---")
 
 
-def refresh_command(archi):
+def refresh_commands(archi):
     if archi == "deb":
-        return "apt-get update"
+        return [["apt-get", "update"]]
     elif archi == "rpm":
-        return "dnf clean metadata && dnf makecache"
+        return [["dnf", "clean", "metadata"], ["dnf", "makecache"]]
     print(f"Unknown architecture, expected deb or rpm, got {archi}. Exiting.")
     exit(1)
 
@@ -68,29 +77,35 @@ def refresh_packet_manager(archi, logs_dir):
     if archi == "deb":
         with open("/etc/apt/apt.conf.d/80-retries", "w") as conf:
             conf.write('Acquire::Retries "3";\n')
-    command = refresh_command(archi)
+    commands = refresh_commands(archi)
     for attempt, wait in enumerate(PREFLIGHT_WAITS + [None], start=1):
-        status, output = run_logged(command, logs_dir)
+        status, output = run_logged(commands, logs_dir)
         if status == 0:
             return 0
         print(f"Package metadata refresh failed (attempt {attempt}/{len(PREFLIGHT_WAITS) + 1}, status {status})")
-        print_tail(command, output)
+        print_tail(commands, output)
         if wait is not None:
             time.sleep(wait)
     return status
 
 
-def run_install(command, archi, logs_dir):
+def run_install(argv, archi, logs_dir):
     # Install with a single retry after a wait and a metadata refresh; show the error on final failure.
-    status, output = run_logged(command, logs_dir)
+    commands = [argv]
+    status, output = run_logged(commands, logs_dir)
     if status != 0:
-        print(f"Install failed (status {status}), retrying once in {INSTALL_RETRY_WAIT}s: {command}")
+        print(f"Install failed (status {status}), retrying once in {INSTALL_RETRY_WAIT}s: {describe(commands)}")
         time.sleep(INSTALL_RETRY_WAIT)
-        run_logged(refresh_command(archi), logs_dir)
-        status, output = run_logged(command, logs_dir)
+        run_logged(refresh_commands(archi), logs_dir)
+        status, output = run_logged(commands, logs_dir)
         if status != 0:
-            print_tail(command, output)
+            print_tail(commands, output)
     return status
+
+
+def expand(pattern):
+    # Shell-like glob: an unmatched pattern is passed as is, so apt/dnf report it.
+    return sorted(glob.glob(pattern)) or [pattern]
 
 
 # Install plugin, from local file if build is true, from repository if false.
@@ -110,16 +125,16 @@ def install_plugin(plugin, archi, build, logs_dir, dependencies=None):
                 if dep_status != 0:
                     print(f"Warning: failed to install test dependency {dep} for {plugin}")
     if archi == "deb":
-        install_name = f"./{plugin.lower()}_*.deb" if build else plugin.lower()
-        command = f"apt install -o 'Binary::apt::APT::Keep-Downloaded-Packages=1;' -y --allow-downgrades {install_name}"
+        targets = expand(f"./{plugin.lower()}_*.deb") if build else [plugin.lower()]
+        argv = ["apt", "install", "-o", "Binary::apt::APT::Keep-Downloaded-Packages=1;", "-y", "--allow-downgrades", *targets]
     elif archi == "rpm":
-        install_name = f"./{plugin}-[0-9]*.rpm" if build else plugin
-        command = f"dnf install --setopt=keepcache=True -y {install_name}"
+        targets = expand(f"./{plugin}-[0-9]*.rpm") if build else [plugin]
+        argv = ["dnf", "install", "--setopt=keepcache=True", "-y", *targets]
     else:
         print(
             f"Unknown architecture, expected deb or rpm, got {archi}. Exiting.")
         exit(1)
-    return run_install(command, archi, logs_dir)
+    return run_install(argv, archi, logs_dir)
 
 
 def install_with_breaker(plugin, archi, build, logs_dir, dependencies, consecutive_failures):
