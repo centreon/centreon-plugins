@@ -4,7 +4,7 @@ report.html
 .editorconfig
 .idea
 .venv
-tests/resources/__pycache__
+__pycache__/
 src/lib
 node_modules
 
