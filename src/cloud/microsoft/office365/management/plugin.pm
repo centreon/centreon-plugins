@@ -30,6 +30,7 @@ sub new {
     bless $self, $class;
 
     $self->{modes} = {
+        'app-certificates'   => 'cloud::microsoft::office365::management::mode::appcertificates',
         'app-credentials'    => 'cloud::microsoft::office365::management::mode::appcredentials',
         'list-services'      => 'cloud::microsoft::office365::management::mode::listservices',
         'list-subscriptions' => 'cloud::microsoft::office365::management::mode::listsubscriptions',
