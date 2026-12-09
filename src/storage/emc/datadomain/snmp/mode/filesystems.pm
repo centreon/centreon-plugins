@@ -256,6 +256,7 @@ sub manage_selection {
             };
         }
     }
+    $self->{global}->{detected} = scalar(keys %{$self->{fs}});
 }
 
 1;
