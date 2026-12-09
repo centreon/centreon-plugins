@@ -69,6 +69,8 @@ cpu-utilization
 cpu-utilization-1m
 cpu-utilization-5m
 cpu-utilization-5s
+--critical-fs-detected
+--critical-space-precompression-usage
 CX
 CXF
 Cyberoam
@@ -108,6 +110,7 @@ FCCapacity
 fibre
 FibreAlliance
 --filter-fs
+--filter-fs-name
 --filter-imei
 --filter-ppid
 --filter-vdom
@@ -455,7 +458,9 @@ WaaS
 --warning-backend-outstanding-io
 --warning-bytesallocatedpercentage
 --warning-cpu-utilization
+--warning-fs-detected
 --warning-na
+--warning-space-precompression-usage
 --warning-total-cpu-utilization
 Waystream
 Westermo
