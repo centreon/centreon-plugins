@@ -108,7 +108,6 @@ FCCapacity
 fibre
 FibreAlliance
 --filter-fs
---filter-fs-name
 --filter-imei
 --filter-ppid
 --filter-vdom
