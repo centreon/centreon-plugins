@@ -223,8 +223,6 @@ sub manage_selection {
 
         next if ($total == 0);
 
-        $self->{global}->{detected}++;
-
         if (!defined($self->{fs}->{$name})) {
             $self->{fs}->{$name} = {
                 name => $name,
