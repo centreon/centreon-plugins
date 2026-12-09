@@ -455,7 +455,6 @@ WaaS
 --warning-backend-outstanding-io
 --warning-bytesallocatedpercentage
 --warning-cpu-utilization
---warning-fs-detected
 --warning-na
 --warning-space-precompression-usage
 --warning-total-cpu-utilization
