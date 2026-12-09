@@ -321,14 +321,7 @@ sub get_pbd_to_host {
         or !defined($cached_pbd_host)
         or (time() - $last_timestamp) > ($cache_time * 60)) {
 
-        my $hosts_response = $self->request_api_get(
-            endpoint  => 'hosts',
-            get_param => ['fields=name_label,uuid']
-        );
-        my $hosts = {};
-        for my $host (@$hosts_response){
-            $hosts->{$host->{uuid}} = $host->{name_label};
-        }
+        my $hosts = $self->get_names_for_resource(resource => 'hosts');
         my $pbds_response = $self->request_api_get(
             endpoint  => 'PBDS',
             get_param => ['fields=uuid,host']
@@ -342,6 +335,17 @@ sub get_pbd_to_host {
 
     }
     return $cached_pbd_host;
+}
+
+# used by the discovery modes to resolve uuids to names, with one api call.
+# %options input :
+#   resource: the api endpoint to list (ex: pools, hosts)
+sub get_names_for_resource {
+    my ($self, %options) = @_;
+
+    my $objects = $self->request_api_get(endpoint => $options{resource}, get_param => ['fields=name_label,uuid']);
+    my %names = map { $_->{uuid} => $_->{name_label} } @{$objects};
+    return \%names;
 }
 
 # used to get overview of one vm with power state, and uuid/name
@@ -432,6 +436,13 @@ re-fetched once per C<--reload-cache-time> window instead of on every plugin exe
 Resolves Physical Block Devices C<PBD> to the host name_label they are on.
 Can cache result if C<cache_time> is set. (no cache by default).
 Mainly useful for storage repository which don't output hosts name they are present on.
+
+=head2 get_names_for_resource
+
+    my $pool_names = $api->get_names_for_resource(resource => 'pools');
+
+Returns a C<{ uuid =E<gt> name_label }> hash of every object of the resource, with one API call.
+Used by the discovery modes to output names next to the C<$pool> and C<$container> uuids.
 
 =head2 get_vm_info
 

@@ -50,6 +50,7 @@ sub run {
     my $disco_stats;
     $disco_stats->{start_time} = time();
     my $hosts = $options{custom}->request_api_get(endpoint => "hosts", get_param => ["fields=*"]);
+    my $pool_names = $options{custom}->get_names_for_resource(resource => 'pools');
 
     $disco_stats->{results} = [];
     foreach my $host (@{$hosts}) {
@@ -64,6 +65,7 @@ sub run {
         $host_disco->{power_state} = $host->{power_state} // '';
         $host_disco->{address} = $host->{address} // '';
         $host_disco->{pool_uuid} = $host->{'$pool'} // '';
+        $host_disco->{pool_name} = $pool_names->{$host_disco->{pool_uuid}} // '';
 
         $host_disco->{manufacturer} = '';
         $host_disco->{product_name} = '';
