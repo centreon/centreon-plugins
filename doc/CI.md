@@ -55,7 +55,7 @@ In the previously created directory, create a new JSON file named *pkg.json*.
 In this file must appear the following mandatory entries:
 
 * *pkg_name*: name of the package, same than the parent directory,
-* *pkg_summary*: short string describing the plugin, starting with "Centreon Plugin to monitor",
+* *pkg_summary*: short string describing the plugin, starting with "Centreon Plugin to monitor" (the CI refuses every added or modified *pkg.json* whose summary is empty or only "Centreon Plugin"),
 * *plugin_name*: name of the standalone plugin file, starting with "centreon_" and made of words making this file unique,
 * *files*: table listing all files that should be included in the standalone file, like common code and specific plugin code.
 

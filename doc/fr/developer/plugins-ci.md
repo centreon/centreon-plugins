@@ -167,6 +167,7 @@ Chaque entrée dans `plugins.json` contient :
   "centreon-plugin-Network-Foo-Bar": {
     "perl_package": "network::foo::bar::snmp::plugin",
     "command": "centreon_foo_bar_snmp.pl",
+    "summary": "Centreon Plugin to monitor Foo Bar using SNMP",
     "paths": ["network/foo/bar/snmp"],
     "build": true,
     "test": true,
@@ -175,6 +176,8 @@ Chaque entrée dans `plugins.json` contient :
   }
 }
 ```
+
+Le champ `summary` est la première ligne de la description du paquet : le `pkg_summary` du `pkg.json` ou, pour les paquets qui ont encore la valeur par défaut "Centreon Plugin", la première phrase de la section POD `PLUGIN DESCRIPTION` du plugin.
 
 Le champ `runner_id` distribue les plugins sur 25 runners de test parallèles au maximum (`max_testing_jobs`).
 

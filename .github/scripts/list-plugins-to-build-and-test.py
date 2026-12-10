@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import argparse
 from pathlib import Path
@@ -20,6 +21,50 @@ test_plugins = False
 runner_id = 1
 runner_id_max = False
 
+PLACEHOLDER_SUMMARY = "Centreon Plugin"
+SUMMARY_MAX_LENGTH = 80
+POD_MAX_LENGTH = 2000
+POD_CODE_MAX_DEPTH = 5
+POD_DESCRIPTION = re.compile(r'^=head1 PLUGIN DESCRIPTION[ \t]*\n(.*?)(?=^=\w|\Z)', re.S | re.M)
+POD_CODE = re.compile(r'[A-Z]<([^<>]*)>')
+
+
+def summary_from_pod(plugin_source):
+    """First sentence of the PLUGIN DESCRIPTION POD section, as a one-line package summary."""
+    match = POD_DESCRIPTION.search(plugin_source.replace("\r\n", "\n"))
+    if not match:
+        return ""
+    text = " ".join(match.group(1)[:POD_MAX_LENGTH].split())
+    # nested codes such as C<B<x>> need one pass per level
+    for _ in range(POD_CODE_MAX_DEPTH):
+        text = POD_CODE.sub(r'\1', text)
+    sentence = re.match(r'(.+?[.!?])(?=\s|$)', text)
+    summary = sentence.group(1) if sentence else text
+    if len(summary) > SUMMARY_MAX_LENGTH:
+        # an enumeration or a parenthesis follows the subject: keep the subject only
+        cuts = [i for i in (summary.find(': '), summary.find(' (')) if i > 0]
+        if cuts:
+            summary = summary[:min(cuts)]
+    return summary.rstrip('.').strip()
+
+
+def one_line(summary):
+    """One line, and no "$": nfpm expands ${VAR} in the description from the job environment."""
+    return " ".join(summary.replace("$", "").split())
+
+
+def get_package_summary(packaging, plugin_files):
+    """pkg_summary when it is a real one, else the plugin description, else the package name."""
+    summary = one_line(str(packaging.get('pkg_summary') or ""))
+    if summary and summary != PLACEHOLDER_SUMMARY:
+        return summary
+    for plugin_file in plugin_files:
+        with open(plugin_file, encoding='utf-8', errors='replace') as pf:
+            summary = one_line(summary_from_pod(pf.read()))
+        if summary:
+            return summary
+    return packaging['pkg_name']
+
 
 def add_package_info(packaging_file, build=True, test=True):
     global package_plugins, test_plugins, runner_id, runner_id_max, max_runners
@@ -30,6 +75,7 @@ def add_package_info(packaging_file, build=True, test=True):
     with open(packaging_file) as package_file:
         packaging = json.load(package_file)
         plugin_paths = []
+        plugin_files = []
         plugin_package_name = ""
         for plugin_file in packaging['files']:
             if not (plugin_file.startswith("centreon") or plugin_file.startswith("example") or plugin_file.startswith("snmp_standard")):
@@ -39,6 +85,7 @@ def add_package_info(packaging_file, build=True, test=True):
                 else:
                     plugin_file_path = Path(f"src/{plugin_file}/plugin.pm")
                 if Path(plugin_file_path).exists():
+                    plugin_files.append(plugin_file_path)
                     with open(plugin_file_path) as pf:
                         for line in pf:
                             if line.startswith("package "):
@@ -60,6 +107,7 @@ def add_package_info(packaging_file, build=True, test=True):
             list_plugins[packaging['pkg_name']] = {
                 "perl_package": plugin_package_name,
                 "command": packaging['plugin_name'],
+                "summary": get_package_summary(packaging, plugin_files),
                 "paths": plugin_paths,
                 "build": build,
                 "test": test,

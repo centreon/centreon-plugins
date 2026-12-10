@@ -111,6 +111,22 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Check the summary of added or modified packages
+        env:
+          PACKAGES_FILES: ${{ needs.changes.outputs.packages_files }}
+        run: |
+          failed=0
+          for package_file in $PACKAGES_FILES; do
+            [[ "$(basename "$package_file")" == "pkg.json" ]] || continue
+            summary=$(jq -r '(.pkg_summary // "") | gsub("^\\s+|\\s+$"; "")' "$package_file")
+            if [[ -z "$summary" || "$summary" == "Centreon Plugin" ]]; then
+              echo "::error file=$package_file::pkg_summary is missing or still the placeholder \"Centreon Plugin\": describe what the plugin monitors, e.g. \"Centreon Plugin to monitor MySQL using SQL queries\" (see doc/CI.md)"
+              failed=1
+            fi
+          done
+          exit $failed
+        shell: bash
+
       - name: Get new or updated directories
         env:
           PACKAGES_FILES: ${{ needs.changes.outputs.packages_files }}
