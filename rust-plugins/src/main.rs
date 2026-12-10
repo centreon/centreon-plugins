@@ -68,19 +68,37 @@ fn value_to_command(document: Value) -> Result<Command, Error> {
     Ok(command)
 }
 
-/// Reads a collection file and returns its JSON document.
-///
-/// The collection is checked as written, so that its own errors are reported as
-/// such rather than blamed on the command-line overrides applied afterwards.
+/// Deserializes the text of a collection file into a [`Command`].
 ///
 /// # Errors
-/// Returns an error if the file cannot be read, if the JSON is malformed, or if it
-/// does not describe a valid collection.
-fn read_collection(file_name: &str) -> Result<Value, Error> {
-    let configuration = fs::read_to_string(file_name)?;
-    let document: Value = serde_json::from_str(&configuration)?;
-    value_to_command(document.clone())?;
-    Ok(document)
+/// Returns an error if the JSON is malformed, if it does not describe a valid
+/// collection, or if the collection targets an unsupported format version.
+fn text_to_command(configuration: &str) -> Result<Command, Error> {
+    let command: Command = serde_json::from_str(configuration)?;
+    command.check_format_version()?;
+    Ok(command)
+}
+
+/// Reports a collection file that cannot be read or is invalid, and exits.
+///
+/// With `--check-format`, an invalid collection exits with CRITICAL and an
+/// unreadable file with UNKNOWN; otherwise both exit with UNKNOWN.
+fn exit_invalid_collection(file: &str, error: &Error, check_format: bool) -> ! {
+    // a file that cannot be read says nothing about the collection itself
+    if !check_format || matches!(error, Error::Io { .. }) {
+        println!("UNKNOWN: Cannot read JSON file '{}': {}", file, error);
+        std::process::exit(Status::Unknown.into());
+    }
+    println!("JSON is INVALID: {}", error);
+    std::process::exit(Status::Critical.into());
+}
+
+/// Exits when the collection is invalid as written, so that its own errors are
+/// reported as such rather than blamed on the command-line overrides.
+fn exit_if_invalid_as_written(file: &str, configuration: &str, check_format: bool) {
+    if let Err(e) = text_to_command(configuration) {
+        exit_invalid_collection(file, &e, check_format);
+    }
 }
 
 /// Prints the message of an invalid command-line argument and exits with UNKNOWN.
@@ -364,41 +382,44 @@ fn snmp_plugin() -> Result<(), Error> {
     if check_format {
         println!("Check format of JSON file '{}'", file);
     }
-    let mut document = match read_collection(&file) {
-        Ok(document) => document,
-        Err(e) => {
-            if !check_format {
-                println!("UNKNOWN: Cannot read JSON file '{}': {}", file, e);
-                std::process::exit(Status::Unknown.into());
-            }
-            // a file that cannot be read says nothing about the collection itself
-            if matches!(e, Error::Io { .. }) {
-                println!("UNKNOWN: Cannot read JSON file '{}': {}", file, e);
-                std::process::exit(Status::Unknown.into());
-            }
-            println!("JSON is INVALID: {}", e);
-            std::process::exit(Status::Critical.into());
-        }
-    };
+    let configuration = fs::read_to_string(&file)
+        .unwrap_or_else(|e| exit_invalid_collection(&file, &Error::from(e), check_format));
     // with --check-format, the exit status follows the monitoring convention:
     // 0 valid, 1 valid with warnings, 2 invalid, 3 not checked (unreadable file,
     // bad command line)
     let mut format_warnings = 0;
-    if check_format {
-        // reported on the collection as written, whatever the overrides given
-        for warning in overrides::identifier_collisions(&document) {
-            println!("WARNING: {}", warning);
-            format_warnings += 1;
+    let (cmd, applied) = if overrides.is_empty() && !check_format {
+        // the usual run: the collection is deserialized once, as written
+        let cmd = text_to_command(&configuration)
+            .unwrap_or_else(|e| exit_invalid_collection(&file, &e, false));
+        (cmd, Vec::new())
+    } else {
+        let mut document: serde_json::Value = serde_json::from_str(&configuration)
+            .unwrap_or_else(|e| exit_invalid_collection(&file, &Error::from(e), check_format));
+        if check_format {
+            exit_if_invalid_as_written(&file, &configuration, true);
+            // reported on the collection as written, whatever the overrides given
+            for warning in overrides::identifier_collisions(&document) {
+                println!("WARNING: {}", warning);
+                format_warnings += 1;
+            }
         }
-    }
-    let applied = overrides::apply(&mut document, &overrides).unwrap_or_else(|e| exit_unknown(&e));
-    let cmd = value_to_command(document).unwrap_or_else(|e| {
-        println!(
-            "UNKNOWN: Invalid collection once the command-line overrides are applied: {}",
-            e
-        );
-        std::process::exit(3);
-    });
+        // the collection as written is only checked again when the overrides
+        // fail, which spares a deserialization to the runs that succeed
+        let applied = overrides::apply(&mut document, &overrides).unwrap_or_else(|e| {
+            exit_if_invalid_as_written(&file, &configuration, check_format);
+            exit_unknown(&e)
+        });
+        let cmd = value_to_command(document).unwrap_or_else(|e| {
+            exit_if_invalid_as_written(&file, &configuration, check_format);
+            println!(
+                "UNKNOWN: Invalid collection once the command-line overrides are applied: {}",
+                e
+            );
+            std::process::exit(3);
+        });
+        (cmd, applied)
+    };
     if check_format {
         for line in &applied {
             println!("Override applied: {}", line);
