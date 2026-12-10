@@ -1,0 +1,351 @@
+{
+    "uuid": "e272e3e1-13ce-4d32-a658-742aedc947ce",
+    "lastMigration": 32,
+    "name": "Gitea API",
+    "endpointPrefix": "",
+    "latency": 0,
+    "port": 3000,
+    "hostname": "",
+    "folders": [],
+    "routes": [
+        {
+            "uuid": "b3bc29ae-cbcf-4518-88ca-3852ee527d11",
+            "type": "http",
+            "documentation": "health mode",
+            "method": "get",
+            "endpoint": "api/healthz",
+            "responses": [
+                {
+                    "uuid": "a49d2b9e-ffd0-4bb9-865e-abd29a0c534f",
+                    "body": "{\n  \"status\": \"pass\",\n  \"description\": \"Gitea: Git with a cup of tea\",\n  \"checks\": {\n    \"cache:ping\": [\n      {\n        \"status\": \"pass\",\n        \"time\": \"2026-12-04T15:20:38Z\"\n      }\n    ],\n    \"database:ping\": [\n      {\n        \"status\": \"pass\",\n        \"time\": \"2026-12-04T15:20:38Z\"\n      }\n    ]\n  }\n}",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": true,
+                    "crudKey": "id",
+                    "callbacks": []
+                }
+            ],
+            "responseMode": null,
+            "streamingMode": null,
+            "streamingInterval": 0
+        },
+        {
+            "uuid": "78754352-fb16-4c2c-935f-2c0dd563e050",
+            "type": "http",
+            "documentation": "health mode, failed instance (--url-path=/fail/api/v1)",
+            "method": "get",
+            "endpoint": "fail/api/healthz",
+            "responses": [
+                {
+                    "uuid": "fab850dc-aed5-4408-a6fe-759294e04c9a",
+                    "body": "{\n  \"status\": \"fail\",\n  \"description\": \"Gitea: Git with a cup of tea\",\n  \"checks\": {\n    \"cache:ping\": [\n      {\n        \"status\": \"warn\",\n        \"time\": \"2026-12-04T15:20:38Z\",\n        \"output\": \"cache slow\"\n      }\n    ],\n    \"database:ping\": [\n      {\n        \"status\": \"fail\",\n        \"time\": \"2026-12-04T15:20:38Z\",\n        \"output\": \"dial tcp: connection refused\"\n      }\n    ]\n  }\n}",
+                    "latency": 0,
+                    "statusCode": 503,
+                    "label": "",
+                    "headers": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": true,
+                    "crudKey": "id",
+                    "callbacks": []
+                }
+            ],
+            "responseMode": null,
+            "streamingMode": null,
+            "streamingInterval": 0
+        },
+        {
+            "uuid": "04437f09-bd03-4952-8d2a-d0efeae08370",
+            "type": "http",
+            "documentation": "runners and list-runners modes",
+            "method": "get",
+            "endpoint": "api/v1/admin/actions/runners",
+            "responses": [
+                {
+                    "uuid": "9b24d748-665b-468f-8a73-66d498fab4ac",
+                    "body": "{\n  \"runners\": [\n    {\n      \"id\": 1,\n      \"name\": \"runner-01\",\n      \"status\": \"online\",\n      \"busy\": false,\n      \"disabled\": false,\n      \"ephemeral\": false,\n      \"labels\": [\n        {\n          \"id\": 1,\n          \"name\": \"ubuntu-latest\",\n          \"type\": \"custom\"\n        },\n        {\n          \"id\": 2,\n          \"name\": \"docker\",\n          \"type\": \"custom\"\n        }\n      ]\n    },\n    {\n      \"id\": 2,\n      \"name\": \"runner-02\",\n      \"status\": \"online\",\n      \"busy\": true,\n      \"disabled\": false,\n      \"ephemeral\": false,\n      \"labels\": [\n        {\n          \"id\": 1,\n          \"name\": \"ubuntu-latest\",\n          \"type\": \"custom\"\n        }\n      ]\n    },\n    {\n      \"id\": 3,\n      \"name\": \"runner-03\",\n      \"status\": \"offline\",\n      \"busy\": false,\n      \"disabled\": false,\n      \"ephemeral\": false,\n      \"labels\": [\n        {\n          \"id\": 3,\n          \"name\": \"arm64\",\n          \"type\": \"custom\"\n        }\n      ]\n    },\n    {\n      \"id\": 4,\n      \"name\": \"runner-04\",\n      \"status\": \"offline\",\n      \"busy\": false,\n      \"disabled\": true,\n      \"ephemeral\": true,\n      \"labels\": []\n    }\n  ],\n  \"total_count\": 4\n}",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": true,
+                    "crudKey": "id",
+                    "callbacks": []
+                },
+                {
+                    "uuid": "203cb34b-27ff-4b3e-ab55-46be3e7081e9",
+                    "body": "{\n  \"message\": \"token is required\",\n  \"url\": \"https://gitea.example.com/api/swagger\"\n}",
+                    "latency": 0,
+                    "statusCode": 401,
+                    "label": "",
+                    "headers": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [
+                        {
+                            "target": "header",
+                            "modifier": "Authorization",
+                            "value": "Bearer badtoken",
+                            "invert": false,
+                            "operator": "equals"
+                        }
+                    ],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": false,
+                    "crudKey": "id",
+                    "callbacks": []
+                }
+            ],
+            "responseMode": null,
+            "streamingMode": null,
+            "streamingInterval": 0
+        },
+        {
+            "uuid": "6f68a0a6-ce7f-471c-9b1e-591ecc119056",
+            "type": "http",
+            "documentation": "cron mode (dates relative to now)",
+            "method": "get",
+            "endpoint": "api/v1/admin/cron",
+            "responses": [
+                {
+                    "uuid": "0a627221-0c9c-4d06-9c49-df6b53c8234d",
+                    "body": "[\n {\"name\": \"update_mirrors\", \"schedule\": \"@every 10m\", \"next\": \"{{dateTimeShift date=(now) minutes=1 format=\"yyyy-MM-dd'T'HH:mm:ss'Z'\"}}\", \"prev\": \"{{dateTimeShift date=(now) minutes=-9 format=\"yyyy-MM-dd'T'HH:mm:ss'Z'\"}}\", \"exec_times\": 120},\n {\"name\": \"archive_cleanup\", \"schedule\": \"@midnight\", \"next\": \"{{dateTimeShift date=(now) hours=20 format=\"yyyy-MM-dd'T'HH:mm:ss'+01:00'\"}}\", \"prev\": \"{{dateTimeShift date=(now) hours=-1 format=\"yyyy-MM-dd'T'HH:mm:ss'.000637695+01:00'\"}}\", \"exec_times\": 2},\n {\"name\": \"delete_inactive_accounts\", \"schedule\": \"@annually\", \"next\": \"2027-01-01T00:00:00Z\", \"prev\": \"0001-01-01T00:00:00Z\", \"exec_times\": 0}\n]\n",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": true,
+                    "crudKey": "id",
+                    "callbacks": []
+                }
+            ],
+            "responseMode": null,
+            "streamingMode": null,
+            "streamingInterval": 0
+        },
+        {
+            "uuid": "3ad1ef83-a00a-424f-8068-69d836771ffd",
+            "type": "http",
+            "documentation": "actions-jobs mode (status filter uses GitHub names: in_progress, not running)",
+            "method": "get",
+            "endpoint": "api/v1/admin/actions/jobs",
+            "responses": [
+                {
+                    "uuid": "c0366316-8d1d-4cb5-aa94-a1e5964a5b3f",
+                    "body": "{\n  \"jobs\": [\n    {\n      \"id\": 42,\n      \"name\": \"build\",\n      \"status\": \"queued\"\n    }\n  ],\n  \"total_count\": 3\n}",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [
+                        {
+                            "target": "query",
+                            "modifier": "status",
+                            "value": "waiting",
+                            "invert": false,
+                            "operator": "equals"
+                        }
+                    ],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": false,
+                    "crudKey": "id",
+                    "callbacks": []
+                },
+                {
+                    "uuid": "6f4aabb9-87ae-4257-af21-f9fddeae859a",
+                    "body": "{\n  \"jobs\": [\n    {\n      \"id\": 40,\n      \"name\": \"test\",\n      \"status\": \"in_progress\"\n    }\n  ],\n  \"total_count\": 1\n}",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [
+                        {
+                            "target": "query",
+                            "modifier": "status",
+                            "value": "in_progress",
+                            "invert": false,
+                            "operator": "equals"
+                        }
+                    ],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": false,
+                    "crudKey": "id",
+                    "callbacks": []
+                },
+                {
+                    "uuid": "102b0703-e11c-4602-a45b-6d56c5ad86c7",
+                    "body": "{\n  \"message\": \"invalid status running\",\n  \"url\": \"https://gitea.example.com/api/swagger\"\n}",
+                    "latency": 0,
+                    "statusCode": 400,
+                    "label": "",
+                    "headers": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [
+                        {
+                            "target": "query",
+                            "modifier": "status",
+                            "value": "running",
+                            "invert": false,
+                            "operator": "equals"
+                        }
+                    ],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": false,
+                    "crudKey": "id",
+                    "callbacks": []
+                }
+            ],
+            "responseMode": null,
+            "streamingMode": null,
+            "streamingInterval": 0
+        }
+    ],
+    "rootChildren": [
+        {
+            "type": "route",
+            "uuid": "b3bc29ae-cbcf-4518-88ca-3852ee527d11"
+        },
+        {
+            "type": "route",
+            "uuid": "78754352-fb16-4c2c-935f-2c0dd563e050"
+        },
+        {
+            "type": "route",
+            "uuid": "04437f09-bd03-4952-8d2a-d0efeae08370"
+        },
+        {
+            "type": "route",
+            "uuid": "6f68a0a6-ce7f-471c-9b1e-591ecc119056"
+        },
+        {
+            "type": "route",
+            "uuid": "3ad1ef83-a00a-424f-8068-69d836771ffd"
+        }
+    ],
+    "proxyMode": false,
+    "proxyHost": "",
+    "proxyRemovePrefix": false,
+    "tlsOptions": {
+        "enabled": false,
+        "type": "CERT",
+        "pfxPath": "",
+        "certPath": "",
+        "keyPath": "",
+        "caPath": "",
+        "passphrase": ""
+    },
+    "cors": true,
+    "headers": [
+        {
+            "key": "Content-Type",
+            "value": "application/json"
+        }
+    ],
+    "proxyReqHeaders": [
+        {
+            "key": "",
+            "value": ""
+        }
+    ],
+    "proxyResHeaders": [
+        {
+            "key": "",
+            "value": ""
+        }
+    ],
+    "data": [],
+    "callbacks": []
+}

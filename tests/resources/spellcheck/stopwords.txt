@@ -44,6 +44,7 @@ Backbox
 BackupJobSession
 BAM
 base64
+Bearer
 BGP
 blocked-by-uf
 bootable
@@ -131,6 +132,7 @@ frsevent
 FSx
 GCP
 --get-param
+Gitea
 GPON
 GraphQL
 GRAPHQL
