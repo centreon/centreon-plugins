@@ -43,6 +43,10 @@ rust-numeric-value ${tc}
     ...    3
     ...    --check-format
     ...    Check format of JSON file '${COLLECTION}' JSON is valid
+    # an OID the device does not hold is not read as 0
+    ...    4
+    ...    --oid-query=.1.3.6.1.4.1.4555.10.20.12.1.30000.99.0
+    ...    UNKNOWN: No value for the SNMP query 'query': the device does not hold the OID .1.3.6.1.4.1.4555.10.20.12.1.30000.99.0
 
 rust-numeric-value-overrides ${tc}
     [Documentation]    the command line of the numeric-value mode, translated into overrides:

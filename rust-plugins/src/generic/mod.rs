@@ -338,8 +338,20 @@ impl Command {
         }
 
         if !to_get.is_empty() {
-            let r = snmp_get(target, version, community, &to_get, &get_name);
-            collect.push(r?);
+            let r = snmp_get(target, version, community, &to_get, &get_name)?;
+            // a leaf the device does not hold would otherwise be computed as 0, a value
+            // nobody could tell from a real one
+            if let Some((name, oid)) = get_name
+                .iter()
+                .zip(&to_get)
+                .find(|(name, _)| !r.items.contains_key(**name))
+            {
+                return Err(error::Error::NoSuchOid {
+                    name: name.to_string(),
+                    oid: oid.to_string(),
+                });
+            }
+            collect.push(r);
         }
         if collect.is_empty() {
             return Err(error::Error::EmptyResponse {});
