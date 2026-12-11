@@ -132,13 +132,15 @@ instances, see `rs-collections/applications-protocol-snmp/cpu.json`.
 
 A collection can be adapted for a single run without editing its file. A single generic
 collection can thus serve many services, each command passing its own OID, unit, output or
-thresholds, typically from service macros. For example, a collection reading one value, as the
-Perl `numeric-value` mode does:
+thresholds, typically from service macros. For example, the generic collection
+`applications-protocol-snmp/single-numeric-value.json` reads one value, as the Perl
+`numeric-value` mode does (by default `sysUpTime`, `.1.3.6.1.2.1.1.3.0`):
 
 ```bash
-centreon-plugin-rust-snmp -H 10.0.0.1 -c my-snmp-community --json numeric-value.json \
-    --oid-value=.1.3.6.1.4.1.4555.10.20.12.1.30000.27.1 \
-    --output-ok='OK: {value} kWh' \
+centreon-plugin-rust-snmp -H 10.0.0.1 -c my-snmp-community \
+    --json /usr/lib/centreon/plugins/rs-collections/applications-protocol-snmp/single-numeric-value.json \
+    --oid-query=.1.3.6.1.4.1.4555.10.20.12.1.30000.27.1 \
+    --output-ok='OK: {query} kWh' \
     --uom-value=kWh \
     --name-value=power.energy.kilowatthour \
     --warning-value=1000
@@ -167,7 +169,7 @@ Metrics and aggregations are designated by their `threshold-suffix`, SNMP querie
   overridden or not. A name already used by another perfdata is refused.
 - When an option is given several times, the last one wins.
 - The computation can be changed too, for example to convert a value:
-  `--set 'compute.aggregations[value].value={value} / 1000'`. Renaming its perfdata with
+  `--set 'compute.metrics[value].value={query} / 1000'`. Renaming its perfdata with
   `--name-<suffix>` then keeps it apart from the values of the collection in the graphs.
 - Values are checked: units, names, numbers, thresholds, OIDs and expressions must be valid,
   expressions are limited to 512 characters and their macros must exist, and output texts cannot
@@ -175,6 +177,18 @@ Metrics and aggregations are designated by their `threshold-suffix`, SNMP querie
 - An option designating nothing is an error. So is a suffix shared by several elements, which
   `--check-format` reports as a warning.
 - `--check-format` and `--list-counters` display the changes applied.
+
+Since an empty value changes nothing, a generic service template can pass every field as a service
+macro, and each service fills in only the ones it needs:
+
+```bash
+$CENTREONPLUGINS$/centreon-plugin-rust-snmp --hostname='$HOSTADDRESS$' \
+    --snmp-version='$_HOSTSNMPVERSION$' --snmp-community='$_HOSTSNMPCOMMUNITY$' \
+    --json='$CENTREONPLUGINS$/rs-collections/applications-protocol-snmp/single-numeric-value.json' \
+    --oid-query='$_SERVICEOID$' --name-value='$_SERVICEPERFDATANAME$' \
+    --uom-value='$_SERVICEPERFDATAUNIT$' --warning-value='$_SERVICEWARNING$' \
+    --critical-value='$_SERVICECRITICAL$' --output-ok='$_SERVICEOUTPUTOK$' $_SERVICEEXTRAOPTIONS$
+```
 
 # Development
 
