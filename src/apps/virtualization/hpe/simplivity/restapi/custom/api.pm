@@ -219,8 +219,10 @@ sub request_api {
         critical_status => ''
     );
 
-    # Maybe there is an issue with the token. So we retry.
-    if ($self->{http}->get_code() < 200 || $self->{http}->get_code() >= 300) {
+    # The cached token has expired or has been revoked: get a new one and retry once.
+    # Other errors are not retried: a second request would only double the time spent
+    # waiting for an API that does not answer.
+    if ($self->{http}->get_code() == 401) {
         $self->clean_token(statefile => $self->{cache});
         $self->get_auth_token(statefile => $self->{cache});
         $content = $self->{http}->request(
@@ -232,18 +234,24 @@ sub request_api {
         );
     }
 
-    my $decoded = $self->json_decode(content => $content);
-    if (!defined($decoded)) {
-        $self->{output}->add_option_msg(short_msg => 'Error while retrieving data (add --debug option for detailed message)');
+    # Check the HTTP code before decoding: an error response may have an empty or non-JSON body.
+    my $code = $self->{http}->get_code();
+    if ($code < 200 || $code >= 300) {
+        my $message = "api request error [code: '" . $code . "'] [message: '" . $self->{http}->get_message() . "']";
+        my $decoded_error;
+        eval {
+            $decoded_error = JSON::XS->new->utf8->decode($content);
+        };
+        if (ref($decoded_error) eq 'HASH' && defined($decoded_error->{message})) {
+            $message .= ': ' . $decoded_error->{message};
+        }
+        $self->{output}->add_option_msg(short_msg => $message);
         $self->{output}->option_exit();
     }
 
-    if ($self->{http}->get_code() < 200 || $self->{http}->get_code() >= 300) {
-        my $message = 'api request error';
-        if (defined($decoded->{message})) {
-            $message .= ': ' . $decoded->{message};
-        }
-        $self->{output}->add_option_msg(short_msg => $message);
+    my $decoded = $self->json_decode(content => $content);
+    if (!defined($decoded)) {
+        $self->{output}->add_option_msg(short_msg => 'Error while retrieving data (add --debug option for detailed message)');
         $self->{output}->option_exit();
     }
 
