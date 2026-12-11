@@ -149,7 +149,7 @@ sub clean_token {
     my $datas = {};
     $self->{cache}->write(data => $datas);
     $self->{access_token} = undef;
-    $self->{http}->add_header(key => 'Authorization', value => undef);
+    $self->{http}->remove_header(key => 'Authorization');
 }
 
 sub get_auth_token {
