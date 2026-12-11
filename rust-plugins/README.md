@@ -156,6 +156,7 @@ Metrics and aggregations are designated by their `threshold-suffix`, SNMP querie
 | `--oid-<name>`                              | the OID of an SNMP query                                                                   |
 | `--output-<field>`                          | a text of the output, such as `--output-ok`, `--output-critical` or `--output-detail-ok`   |
 | `--set <path>=<value>`                      | any of these fields, by its path in the collection: `--set 'compute.metrics[bytes].uom=B'` |
+| `--set compute.<array>[<suffix>].value=...` | the expression computing a metric or an aggregation, or its `min_expr` / `max_expr`        |
 
 `--help` lists the paths accepted by `--set`.
 
@@ -165,9 +166,12 @@ Metrics and aggregations are designated by their `threshold-suffix`, SNMP querie
   can thus offer `--name-value=$_SERVICEPERFNAME$ --uom-value=$_SERVICEUOM$` whether the name is
   overridden or not. A name already used by another perfdata is refused.
 - When an option is given several times, the last one wins.
-- Values are checked: units, names, numbers, thresholds and OIDs must be valid, and output texts
-  cannot contain `|` or line breaks. What the collection computes (queries, expressions) cannot
-  be changed.
+- The computation can be changed too, for example to convert a value:
+  `--set 'compute.aggregations[value].value={value} / 1000'`. Renaming its perfdata with
+  `--name-<suffix>` then keeps it apart from the values of the collection in the graphs.
+- Values are checked: units, names, numbers, thresholds, OIDs and expressions must be valid,
+  expressions are limited to 512 characters and their macros must exist, and output texts cannot
+  contain `|` or line breaks. The SNMP queries themselves cannot be changed, except their OID.
 - An option designating nothing is an error. So is a suffix shared by several elements, which
   `--check-format` reports as a warning.
 - `--check-format` and `--list-counters` display the changes applied.

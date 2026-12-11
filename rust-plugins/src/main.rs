@@ -439,6 +439,28 @@ fn snmp_plugin() -> Result<(), Error> {
 
     let url = format!("{}:{}", hostname, port);
 
+    // an overridden expression is checked as --check-format checks the collection,
+    // so that an unknown macro is reported instead of being computed as 0
+    if !check_format
+        && overrides.iter().any(Override::sets_expression)
+        && let Err(e) = cmd.execute(
+            &url,
+            &snmp_version,
+            &snmp_community,
+            &[],
+            &[],
+            true,
+            false,
+            no_data_status,
+        )
+    {
+        println!(
+            "UNKNOWN: Invalid collection once the command-line overrides are applied: {}",
+            e
+        );
+        std::process::exit(Status::Unknown.into());
+    }
+
     let result = cmd
         .execute(
             &url,

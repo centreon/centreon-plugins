@@ -20,7 +20,7 @@
 
 //! Lexical analyzer for tokenizing mathematical expressions.
 
-use log::{error, trace};
+use log::{debug, trace};
 use std::str;
 
 /// Type alias for LALRPOP's expected token type with location and error information.
@@ -183,7 +183,7 @@ impl<'input> Iterator for Lexer<'input> {
                 }
                 _ => {
                     // Unknown character
-                    error!("Unknown character at {}: '{}'", i, *c as char);
+                    debug!("Unknown character at {}: '{}'", i, *c as char);
                     self.offset = i + 1;
                     return Some(Err(LexicalError::NotPossible));
                 }

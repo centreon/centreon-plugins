@@ -115,6 +115,24 @@ cgs-overrides ${tc}
     ...    26
     ...    --critical-core=40 --output-critical='CRITICAL: {aggregations.avg.cpu.usage.percent}% on average' --output-detail-critical=false
     ...    CRITICAL: 26% on average | '0#core.cpu.usage.percent'=2%;;40;0;100 '1#core.cpu.usage.percent'=50%;;40;0;100 avg.cpu.usage.percent=26%;;;0;100
+    # --set changes the expressions computing a metric or an aggregation
+    ...    27
+    ...    --set 'compute.aggregations[avg].value=Max({cpu})' --critical-avg=45
+    ...    CRITICAL: avg.cpu.usage.percent is 50% | '0#core.cpu.usage.percent'=2%;;;0;100 '1#core.cpu.usage.percent'=50%;;;0;100 avg.cpu.usage.percent=50%;;45;0;100
+    ...    28
+    ...    --set 'compute.metrics[core].value={cpu} / 2'
+    ...    OK: avg.cpu.usage.percent is 26% | '0#core.cpu.usage.percent'=1%;;;0;100 '1#core.cpu.usage.percent'=25%;;;0;100 avg.cpu.usage.percent=26%;;;0;100
+    ...    29
+    ...    --set 'compute.aggregations[avg].max_expr=Max({cpu}) * 3'
+    ...    OK: avg.cpu.usage.percent is 26% | '0#core.cpu.usage.percent'=2%;;;0;100 '1#core.cpu.usage.percent'=50%;;;0;100 avg.cpu.usage.percent=26%;;;0;150
+    # an expression is checked when the command line is read, its macros once the
+    # collection is loaded
+    ...    30
+    ...    --set 'compute.aggregations[avg].value=Max({cpu}'
+    ...    UNKNOWN: Invalid override '--set compute.aggregations[avg].value=Max({cpu}': 'Max({cpu}' is not a valid expression: unexpected end of expression
+    ...    31
+    ...    --set 'compute.aggregations[avg].value=Max({undefined})'
+    ...    UNKNOWN: Invalid collection once the command-line overrides are applied: Aggregation "avg.cpu.usage.percent", field "value": Undefined macro in expression: {undefined}
 
 cgs-overrides-not-allowed ${tc}
     [Tags]    snmp    centreon-plugin-rust-snmp
@@ -142,7 +160,7 @@ cgs-overrides-not-allowed ${tc}
     ...    3
     ...    collect.snmp[cpu].query
     ...    4
-    ...    compute.metrics[core].value
+    ...    compute.metrics[core].prefix
     ...    5
     ...    compute.metrics[core].threshold-suffix
     ...    6

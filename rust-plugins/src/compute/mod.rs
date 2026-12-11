@@ -48,6 +48,31 @@ lalrpop_mod!(
     grammar
 );
 
+/// Checks that `expr` is a valid expression, without evaluating it.
+///
+/// # Errors
+/// Returns the parse error when `expr` is not a valid expression.
+pub fn check_expression(expr: &str) -> Result<(), String> {
+    use lalrpop_util::ParseError;
+    grammar::ExprParser::new()
+        .parse(lexer::Lexer::new(expr))
+        .map(|_| ())
+        .map_err(|e| match e {
+            ParseError::InvalidToken { location } => {
+                format!("invalid character at position {}", location + 1)
+            }
+            ParseError::UnrecognizedEof { .. } => "unexpected end of expression".to_string(),
+            ParseError::UnrecognizedToken {
+                token: (start, _, _),
+                ..
+            }
+            | ParseError::ExtraToken {
+                token: (start, _, _),
+            } => format!("unexpected token at position {}", start + 1),
+            ParseError::User { .. } => "invalid character".to_string(),
+        })
+}
+
 /// Matches an `{identifier}` placeholder in a string template.
 ///
 /// Compiled once, on first use, instead of on every [`Parser::eval_str`] call.

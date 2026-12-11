@@ -90,6 +90,10 @@ rust-numeric-value-overrides ${tc}
     ...    7
     ...    --set compute.aggregations[Energie].critical=1000
     ...    UNKNOWN: Invalid override '--set compute.aggregations[Energie].critical=1000': the collection has no compute.aggregations[Energie].critical (see --list-counters)
+    # a conversion of the value, here from kWh to MWh
+    ...    8
+    ...    --set 'compute.aggregations[value].value={value} / 1000' --set compute.aggregations[value].uom=MWh --output-ok='OK: {aggregations.value} MWh'
+    ...    OK: 1.23 MWh | Energie=1.23MWh;;;;
 
 rust-numeric-value-shortcuts ${tc}
     [Documentation]    the same command line as rust-numeric-value-overrides, written with the

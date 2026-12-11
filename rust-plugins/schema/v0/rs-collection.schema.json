@@ -114,7 +114,7 @@
         },
         "value": {
           "$ref": "#/$defs/expression",
-          "description": "Expression producing the metric value. A scalar expression yields one perfdata; a vector expression (a `Walk` macro, or an arithmetic combination of vectors) yields one perfdata per row.\n\nSyntax: numbers, `+ - * /`, parentheses, macros in braces (`{storage.used}`), and the functions `Average(...)`, `Min(...)` and `Max(...)`, which reduce a vector macro to a scalar.",
+          "description": "Expression producing the metric value. A scalar expression yields one perfdata; a vector expression (a `Walk` macro, or an arithmetic combination of vectors) yields one perfdata per row.\n\nSyntax: numbers, `+ - * /`, parentheses, macros in braces (`{storage.used}`), and the functions `Average(...)`, `Min(...)` and `Max(...)`, which reduce a vector macro to a scalar.\n\nCan be overridden from the command line with `--set compute.metrics[<suffix>].value=...` (see `threshold-suffix`), by an expression of at most 512 characters whose macros are defined.",
           "examples": [
             "{storage.used} * {storage.allocation_units}",
             "100 * {storage.used} / {storage.size}",
@@ -139,7 +139,7 @@
         },
         "min_expr": {
           "$ref": "#/$defs/expression",
-          "description": "Expression computing the lower bound reported in the perfdata. Takes precedence over `min`, unless `min` is overridden from the command line."
+          "description": "Expression computing the lower bound reported in the perfdata. Takes precedence over `min`, unless `min` is overridden from the command line.\n\nCan be overridden from the command line with `--set compute.metrics[<suffix>].min_expr=...`, as `value`."
         },
         "max": {
           "type": "number",
@@ -147,7 +147,7 @@
         },
         "max_expr": {
           "$ref": "#/$defs/expression",
-          "description": "Expression computing the upper bound reported in the perfdata. Takes precedence over `max`, unless `max` is overridden from the command line.",
+          "description": "Expression computing the upper bound reported in the perfdata. Takes precedence over `max`, unless `max` is overridden from the command line.\n\nCan be overridden from the command line with `--set compute.metrics[<suffix>].max_expr=...`, as `value`.",
           "examples": ["{storage.size} * {storage.allocation_units}"]
         },
         "threshold-suffix": {

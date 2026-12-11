@@ -36,8 +36,10 @@
 //!
 //! Only the paths of [`ALLOWLIST`] can be overridden. Each of them declares the
 //! type the command-line string is converted to and the check it must pass: the
-//! fields that would let a command line break the plugin output, rename what the
-//! expressions refer to or rewrite the computation are left out on purpose.
+//! fields that would let a command line break the plugin output or rename what the
+//! expressions refer to are left out on purpose. The expressions computing a
+//! metric or an aggregation can be overridden, within [`MAX_EXPRESSION_LEN`]
+//! characters.
 //!
 //! The name of a metric or an aggregation is the exception, as it names the
 //! perfdata. Its override only renames the perfdata: it is written to
@@ -49,7 +51,7 @@
 //! `--name-value=$NAME$ --uom-value=$UOM$`.
 
 use crate::{
-    compute::threshold::Threshold,
+    compute::{check_expression, threshold::Threshold},
     generic::error::{Error, Result},
 };
 use serde_json::{Map, Number, Value};
@@ -64,6 +66,13 @@ pub const PERFDATA_NAME_KEY: &str = "#perfdata_name";
 /// Walking a shorter OID (`1.3.6.1`) would go through most of the MIB of the
 /// device. The shortest OID walked by the Perl plugins has 7 arcs.
 const MIN_OID_ARCS: usize = 5;
+
+/// Maximum length of an overridden expression.
+///
+/// The expressions of the collections shipped are under 100 characters. The bound
+/// also limits the nesting of an expression, which the parser and the evaluation
+/// go through recursively.
+const MAX_EXPRESSION_LEN: usize = 512;
 
 /// How the command-line string is converted and checked before being written.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -82,6 +91,8 @@ enum Kind {
     Threshold,
     /// The name of a metric or an aggregation, which names its perfdata.
     Name,
+    /// An expression computing a value, such as `{cpu} / 100`.
+    Expression,
 }
 
 /// A path that can be overridden from the command line.
@@ -118,6 +129,9 @@ const ALLOWLIST: &[Overridable] = &[
     field("output.no_data", Kind::Text),
     field("output.metric_separator", Kind::Text),
     field("collect.snmp[*].oid", Kind::Oid),
+    field("compute.metrics[*].value", Kind::Expression),
+    field("compute.metrics[*].min_expr", Kind::Expression),
+    field("compute.metrics[*].max_expr", Kind::Expression),
     field("compute.metrics[*].name", Kind::Name),
     field("compute.metrics[*].uom", Kind::Uom),
     Overridable {
@@ -132,6 +146,9 @@ const ALLOWLIST: &[Overridable] = &[
     },
     field("compute.metrics[*].warning", Kind::Threshold),
     field("compute.metrics[*].critical", Kind::Threshold),
+    field("compute.aggregations[*].value", Kind::Expression),
+    field("compute.aggregations[*].min_expr", Kind::Expression),
+    field("compute.aggregations[*].max_expr", Kind::Expression),
     field("compute.aggregations[*].name", Kind::Name),
     field("compute.aggregations[*].uom", Kind::Uom),
     Overridable {
@@ -362,6 +379,13 @@ impl Override {
         Override::new(format!("--output-{field}"), vec![path], value)
     }
 
+    /// Tells whether the override replaces an expression of the computation,
+    /// whose macros are only known once the collection is loaded.
+    #[must_use]
+    pub fn sets_expression(&self) -> bool {
+        self.kind == Kind::Expression
+    }
+
     fn new(origin: String, paths: Vec<Path>, raw: &str) -> Result<Option<Override>> {
         let mut entry: Option<&'static Overridable> = None;
         for path in &paths {
@@ -461,6 +485,16 @@ fn convert(kind: Kind, raw: &str) -> std::result::Result<Value, String> {
                     "'{raw}' is not a valid name: only letters, digits, '.', '_', '-' and '/' are allowed"
                 ))
             }
+        }
+        Kind::Expression => {
+            if raw.chars().count() > MAX_EXPRESSION_LEN {
+                return Err(format!(
+                    "the expression is longer than {MAX_EXPRESSION_LEN} characters"
+                ));
+            }
+            check_expression(raw)
+                .map(|()| Value::String(raw.to_string()))
+                .map_err(|e| format!("'{raw}' is not a valid expression: {e}"))
         }
         Kind::Threshold => Threshold::parse(raw)
             .map(|_| Value::String(raw.to_string()))
@@ -904,7 +938,6 @@ mod tests {
             "format_version=1",
             "collect.snmp[storage].name=other",
             "collect.snmp[storage].query=Get",
-            "compute.metrics[bytes].value=0",
             "compute.metrics[bytes].threshold-suffix=other",
             "compute.metrics[bytes].prefix=other",
             "output.instance_separator=/",
@@ -914,6 +947,57 @@ mod tests {
         }
         assert!(Override::output("unknown-field", "a").is_err());
         assert!(Override::from_set("output.ok").is_err());
+    }
+
+    #[test]
+    fn the_expressions_of_the_computation_can_be_overridden() {
+        let mut document = collection();
+        let overrides = [
+            Override::from_set("compute.aggregations[seconds].value={uptime} / 100"),
+            Override::from_set("compute.metrics[bytes].max_expr={storage.size} * 2"),
+            Override::from_set("compute.metrics[prct].min_expr=Min({storage.used})"),
+        ];
+        let overrides: Vec<Override> = overrides.into_iter().map(|o| o.unwrap().unwrap()).collect();
+        assert!(overrides.iter().all(Override::sets_expression));
+        apply(&mut document, &overrides).unwrap();
+        assert_eq!(
+            document["compute"]["aggregations"][0]["value"],
+            "{uptime} / 100"
+        );
+        assert_eq!(
+            document["compute"]["metrics"][0]["max_expr"],
+            "{storage.size} * 2"
+        );
+        assert_eq!(
+            document["compute"]["metrics"][1]["min_expr"],
+            "Min({storage.used})"
+        );
+        assert!(
+            !Override::threshold("warning", "bytes", "1")
+                .unwrap()
+                .unwrap()
+                .sets_expression()
+        );
+    }
+
+    #[test]
+    fn invalid_or_too_long_expressions_are_rejected() {
+        for (expression, reason) in [
+            ("Max({cpu}", "unexpected end of expression"),
+            ("{cpu} ** 2", "unexpected token at position 8"),
+            ("{cpu} # 2", "invalid character"),
+        ] {
+            let message = Override::from_set(&format!("compute.metrics[bytes].value={expression}"))
+                .unwrap_err()
+                .to_string();
+            assert!(message.contains(reason), "{expression}: {message}");
+        }
+        let nested = format!("{}1{}", "(".repeat(255), ")".repeat(255));
+        assert!(Override::from_set(&format!("compute.metrics[bytes].value={nested}")).is_ok());
+        let message = Override::from_set(&format!("compute.metrics[bytes].value=({nested})"))
+            .unwrap_err()
+            .to_string();
+        assert!(message.contains("longer than 512 characters"), "{message}");
     }
 
     #[test]
@@ -1149,7 +1233,7 @@ mod tests {
 
         assert!(Override::element("uom", "seconds", "k Wh").is_err());
         assert!(Override::element("name", "seconds", "a b").is_err());
-        assert!(Override::element("value", "seconds", "1").is_err());
+        assert!(Override::element("prefix", "seconds", "a").is_err());
     }
 
     #[test]
