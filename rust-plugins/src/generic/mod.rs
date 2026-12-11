@@ -33,7 +33,7 @@ pub mod error;
 
 use self::error::Result;
 use crate::{
-    compute::{Compute, Metric, Parser, ast::ExprResult, threshold::Threshold},
+    compute::{Compute, Metric, Parser, ast::ExprResult, macros, threshold::Threshold},
     output::{Output, OutputFormatter},
     snmp::{SnmpResult, snmp_bulk_walk, snmp_bulk_walk_with_labels, snmp_get},
 };
@@ -192,6 +192,19 @@ pub struct Command {
 }
 
 impl Command {
+    /// Tells whether an expression reads a value collected by a walk, directly or through
+    /// one of its labels (`{name.label}`), and so yields one value per instance of a table.
+    fn reads_a_walk(&self, expr: &str) -> bool {
+        macros(expr).any(|name| {
+            self.collect.snmp.iter().any(|s| {
+                matches!(s.query, QueryType::Walk)
+                    && name
+                        .strip_prefix(s.name.as_str())
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+            })
+        })
+    }
+
     /// Checks that this plugin supports the format version the collection targets.
     ///
     /// # Errors
@@ -484,17 +497,25 @@ impl Command {
                     }
                 }
                 ExprResult::Number(s) => {
+                    // a value read from a table keeps its instance, even when the table
+                    // has a single row; a leaf read by a Get has none to tell apart, so it
+                    // is named after the metric alone
                     let instance = match &metric.prefix {
-                        Some(prefix) => prefix.to_string(),
-                        None => {
+                        Some(prefix) => Some(prefix.to_string()),
+                        None if self.reads_a_walk(&metric.value) => {
                             let res = idx.to_string();
                             idx += 1;
-                            res
+                            Some(res)
                         }
+                        None => None,
+                    };
+                    let with_instance = |name: &str| match &instance {
+                        Some(instance) => format!("{instance}#{name}"),
+                        None => name.to_string(),
                     };
                     // filtered on the name of the collection, so that a filter given on
                     // the command line does not depend on a renaming
-                    let filtered = format!("{}#{}", instance, metric.name);
+                    let filtered = with_instance(&metric.name);
                     if !re_in.is_empty() {
                         // If one filter is matched, we keep the metric
                         if !re_in.iter().any(|re| re.is_match(&filtered)) {
@@ -504,7 +525,7 @@ impl Command {
                     if !re_out.is_empty() && re_out.iter().any(|re| re.is_match(&filtered)) {
                         continue;
                     }
-                    let name = format!("{}#{}", instance, metric.perfdata_name());
+                    let name = with_instance(metric.perfdata_name());
                     let current_status = compute_status(s, &metric.warning, &metric.critical)?;
                     status = worst(status, current_status);
                     let w = metric.warning.as_deref();
@@ -759,6 +780,30 @@ mod tests {
         .unwrap_or_else(|e| panic!("{path}: {e}"));
 
         assert_eq!(schema["$id"].as_str(), Some(schema_url().as_str()));
+    }
+
+    #[test]
+    fn only_the_values_of_a_walk_are_instances_of_a_table() {
+        let command: Command = serde_json::from_str(
+            r#"{
+                "format_version": 0,
+                "collect": { "snmp": [
+                    { "name": "uptime", "oid": ".1.3.6.1.2.1.1.3.0", "query": "Get" },
+                    { "name": "cpu", "oid": ".1.3.6.1.2.1.25.3.3.1.2", "query": "Walk" },
+                    { "name": "storage", "oid": ".1.3.6.1.2.1.25.2.3.1", "query": "Walk",
+                      "labels": { "6": "used" } }
+                ] },
+                "compute": { "metrics": [] }
+            }"#,
+        )
+        .unwrap();
+
+        assert!(!command.reads_a_walk("{uptime} / 100"));
+        assert!(!command.reads_a_walk("42"));
+        assert!(command.reads_a_walk("{uptime} + {cpu}"));
+        assert!(command.reads_a_walk("{storage.used}"));
+        // a name that only starts like the one of a walk is another macro
+        assert!(!command.reads_a_walk("{cpus}"));
     }
 
     #[test]

@@ -108,7 +108,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Metric name, reported in the perfdata and used to reference the result as `{metrics.<name>}` or `{aggregations.<name>}`.\n\nFor a metric that exist for multiple instances (with `Walk` queries), the perfdata is named `'<instance>#<name>'`, the instance's name being specified under the `prefix` attribute.\n\nThe perfdata can be renamed from the command line (`--name-<suffix>` or `--set compute.metrics[<suffix>].name=...`, see `threshold-suffix`), by letters, digits, `.`, `_`, `-` and `/`, unless another element already reports that perfdata name. The metric keeps this name in the expressions, and the overrides keep designating it by its `threshold-suffix`.",
+          "description": "Metric name, reported in the perfdata and used to reference the result as `{metrics.<name>}` or `{aggregations.<name>}`.\n\nFor a metric that exist for multiple instances (with `Walk` queries), the perfdata is named `'<instance>#<name>'`, the instance's name being specified under the `prefix` attribute. A metric computing a single value from `Get` queries only has no instance: its perfdata is named `<name>`.\n\nThe perfdata can be renamed from the command line (`--name-<suffix>` or `--set compute.metrics[<suffix>].name=...`, see `threshold-suffix`), by letters, digits, `.`, `_`, `-` and `/`, unless another element already reports that perfdata name. The metric keeps this name in the expressions, and the overrides keep designating it by its `threshold-suffix`.",
           "minLength": 1,
           "examples": ["storage.usage.bytes", "system.uptime.seconds"]
         },
@@ -123,7 +123,7 @@
         },
         "prefix": {
           "type": "string",
-          "description": "Template naming the instances to use as a prefix for the perfdata names (cf. the `name` attribute). Usually based on a macros from the `labels` section in the definition of a `Walk` collect section.\n\nThe `--filter-in` and `--filter-out` command-line arguments will filter by matching this interpolated string to include or exclude elements.\n\nThis attribute is only interpolated for a metric coming out of a `Walk`. When it comes from a `Get` or an aggregation, the string is used as defined in the `name` attribute.\n\nWhen omitted, instances are numbered from 0.",
+          "description": "Template naming the instances to use as a prefix for the perfdata names (cf. the `name` attribute). Usually based on a macros from the `labels` section in the definition of a `Walk` collect section.\n\nThe `--filter-in` and `--filter-out` command-line arguments will filter by matching this interpolated string to include or exclude elements.\n\nThis attribute is only interpolated for a metric coming out of a `Walk`. When it comes from a `Get` or an aggregation, the string is used as defined in the `name` attribute.\n\nWhen omitted, the instances of a metric reading a `Walk` are numbered from 0, even when the table has a single row. A metric reading `Get` queries only has no instance, and its perfdata is named after the metric alone.",
           "examples": ["{storage.description}", "{inodes.path}"]
         },
         "uom": {

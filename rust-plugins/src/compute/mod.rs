@@ -84,6 +84,13 @@ static PLACEHOLDER_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\{[a-zA-Z_][a-zA-Z0-9_.]*\}").expect("the placeholder pattern is a valid regex")
 });
 
+/// Names of the macros an expression or a template refers to, `{name}` giving `name`.
+pub fn macros(expr: &str) -> impl Iterator<Item = &str> {
+    PLACEHOLDER_RE
+        .find_iter(expr)
+        .map(|m| &m.as_str()[1..m.as_str().len() - 1])
+}
+
 /// Definition of a single metric to compute and report.
 ///
 /// The `value` expression is evaluated against collected SNMP data to produce
@@ -243,6 +250,13 @@ mod test {
 
     fn init() {
         let _ = env_logger::builder().is_test(true).try_init();
+    }
+
+    #[test]
+    fn the_macros_of_an_expression_are_listed_without_their_braces() {
+        let names: Vec<&str> = super::macros("Max({cpu}) + {mem.free} / 2").collect();
+        assert_eq!(names, vec!["cpu", "mem.free"]);
+        assert_eq!(super::macros("100 - 2").count(), 0);
     }
 
     #[test]
