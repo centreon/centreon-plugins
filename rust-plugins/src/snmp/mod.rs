@@ -20,8 +20,9 @@
 
 //! SNMP protocol communication using get/walk operations, with SNMP v1, v2c or v3.
 //!
-//! SNMP v2c and v3 use GetBulk requests. SNMP v1 has none: it uses Get and GetNext requests,
-//! and an agent tells a missing OID, or the end of its MIB, with the noSuchName error.
+//! Gets use a Get request on the exact OIDs, whatever the version. Walks use GetBulk requests
+//! with SNMP v2c and v3. SNMP v1 has none: walks use GetNext requests, and an agent tells a
+//! missing OID, or the end of its MIB, with the noSuchName error.
 //!
 //! Provides functions to query SNMP agents via UDP, parse responses,
 //! and store results as vectors or scalars for metric computation.
@@ -378,32 +379,53 @@ pub struct SnmpResult {
 /// * `names` - Logical names (one per OID)
 ///
 /// # Returns
-/// An Result<[`SnmpResult`]> containing the retrieved values indexed by name, or an error
+/// The retrieved values indexed by name, or an error
 pub fn snmp_get(session: &mut Session, oid_list: &[&str], names: &[&str]) -> Result<SnmpResult> {
     if session.is_v1() {
         return snmp_v1_get(session, oid_list, names);
     }
-    let mut variable_bindings = Vec::with_capacity(oid_list.len());
-    for oid_str in oid_list {
-        variable_bindings.push(VarBind {
-            name: ObjectIdentifier::new_unchecked(oid_to_vec(oid_str)?.into()),
-            value: VarBindValue::Unspecified,
-        });
-    }
-
-    let mut retval = SnmpResult {
-        items: HashMap::new(),
-        last_oid: Vec::new(),
-    };
-
-    let decoded = session.request(Pdus::GetRequest(GetRequest(Pdu {
+    let variable_bindings = oid_list
+        .iter()
+        .map(|oid| {
+            Ok(VarBind {
+                name: ObjectIdentifier::new_unchecked(oid_to_vec(oid)?.into()),
+                value: VarBindValue::Unspecified,
+            })
+        })
+        .collect::<Result<Vec<VarBind>>>()?;
+    let response = session.request(Pdus::GetRequest(GetRequest(Pdu {
         request_id: 1,
         error_status: 0,
         error_index: 0,
         variable_bindings,
     })))?;
-
-    let _completed = retval.build_response_with_names(decoded, "", names, false)?;
+    if let Some((status, index)) = error_status(&response) {
+        return Err(SnmpErrorStatus {
+            status: error_status_name(status),
+            index,
+        });
+    }
+    if let Pdus::Response(answer) = &response {
+        if answer.0.variable_bindings.len() != names.len() {
+            return Err(InvalidSnmpValue {
+                detail: format!(
+                    "the agent answered {} variables to a request for {}",
+                    answer.0.variable_bindings.len(),
+                    names.len()
+                ),
+            });
+        }
+        for (var, name) in answer.0.variable_bindings.iter().zip(names) {
+            if matches!(
+                var.value,
+                VarBindValue::NoSuchObject | VarBindValue::NoSuchInstance
+            ) {
+                warn!("'{}': the agent does not hold the OID {}", name, var.name);
+            }
+        }
+    }
+    let mut retval = SnmpResult::new(HashMap::new());
+    retval.build_response_with_names(response, "", names, false)?;
     Ok(retval)
 }
 
@@ -1048,15 +1070,40 @@ mod tests {
 
     #[test]
     fn a_get_of_an_oid_the_agent_does_not_hold_leaves_it_out() {
+        // the agent answers noSuchObject: the OID is left out, and the next object in the MIB is
+        // never taken for it
+        let missing = format!("{}.1.0", MISSING_OID);
         let result = snmp_get(
             &mut session(),
-            &["1.3.6.1.2.1.1.3.0", "1.3.6.1.2.1.1.3"],
-            &["uptime", "missing"],
+            &[
+                "1.3.6.1.2.1.1.3.0",
+                "1.3.6.1.2.1.1.3",
+                missing.as_str(),
+                "1.3.6.1.2.1.1.5.0",
+            ],
+            &["uptime", "parent", "missing", "name"],
         )
         .unwrap();
-
-        assert!(result.items.contains_key("uptime"));
+        assert_eq!(
+            result.items.get("uptime").unwrap(),
+            &ExprResult::Vector(vec![100.0])
+        );
+        assert_eq!(
+            result.items.get("name").unwrap(),
+            &ExprResult::Vector(vec![200.0])
+        );
+        assert!(!result.items.contains_key("parent"));
         assert!(!result.items.contains_key("missing"));
+
+        // the agent holds none of them: the caller reports the queries left without a value
+        let other = format!("{}.2.0", MISSING_OID);
+        let result = snmp_get(
+            &mut session(),
+            &[missing.as_str(), other.as_str()],
+            &["first", "second"],
+        )
+        .unwrap();
+        assert!(result.items.is_empty());
     }
 
     #[test]

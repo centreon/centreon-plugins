@@ -80,10 +80,13 @@ With SNMPv3, the options are the ones of the Perl plugins:
 The SNMPv3 options are ignored when the SNMP version is not 3, and `--snmp-community` is ignored
 with SNMPv3.
 
+`Get` queries are sent together in one Get request, on the exact OIDs: an OID that the agent
+does not hold is never given the value of the next object of the MIB, the plugin exits UNKNOWN
+naming the query.
+
 With SNMP v1 (`--snmp-version=1`), walks use GetNext requests instead of GetBulk ones, so they
-need one round trip per value. SNMP v1 cannot carry 64-bit counters: the OIDs of a `Get` query
-that the agent does not hold, 64-bit counters included, are left out as with SNMP v2c, and the
-plugin exits UNKNOWN when the agent holds none of them.
+need one round trip per value. SNMP v1 cannot carry 64-bit counters: the agent does not hold
+them for a `Get` query, and a walk skips them.
 
 Useful options when writing or debugging a collection:
 

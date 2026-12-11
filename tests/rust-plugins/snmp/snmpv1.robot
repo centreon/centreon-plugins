@@ -102,6 +102,9 @@ snmpv1-missing-oid ${tc}
     Examples:    tc    version    collection    name    oid    --
     ...    1    1    missing-oids.json    doesNotExist    .1.3.6.1.2.1.25.1.99.0
     ...    2    2c    missing-oids.json    doesNotExist    .1.3.6.1.2.1.25.1.99.0
+    # an OID that does not exist is not given the value of the next object of the MIB
+    ...    3    1    missing-numeric-oid.json    hrStorageSizeX    .1.3.6.1.2.1.25.2.3.1.5.0
+    ...    4    2c    missing-numeric-oid.json    hrStorageSizeX    .1.3.6.1.2.1.25.2.3.1.5.0
 
 snmpv1-counter64 ${tc}
     [Tags]    centreon-plugin-rust-snmp    snmpv1
