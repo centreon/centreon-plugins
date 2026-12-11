@@ -151,6 +151,13 @@ rust-numeric-value-shortcuts ${tc}
     ...    10
     ...    --critical-Energie=1000
     ...    UNKNOWN: Invalid override '--critical-Energie': the collection has no compute.metrics[Energie].critical or compute.aggregations[Energie].critical (see --list-counters)
+    # the format of the value in every status, as --format
+    ...    11
+    ...    --warning-value=1000 --output-warning='WARNING: {value} kWh' --output-detail-warning=false
+    ...    WARNING: 1234 kWh | Energie=1234kWh;1000;;;
+    ...    12
+    ...    --critical-value=1000 --output-critical='CRITICAL: {value} kWh' --output-detail-critical=false
+    ...    CRITICAL: 1234 kWh | Energie=1234kWh;;1000;;
 
 rust-numeric-value-dotted-name ${tc}
     [Documentation]    a name made of several dot-separated parts, as the metrics of the Perl plugins

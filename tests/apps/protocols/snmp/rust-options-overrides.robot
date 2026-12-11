@@ -91,6 +91,30 @@ cgs-overrides ${tc}
     ...    20
     ...    --set output.ok
     ...    UNKNOWN: Invalid override '--set output.ok': expected <path>=<value>
+    # --set changes the OID of a query
+    ...    21
+    ...    --set collect.snmp[cpu].oid=1.3.6.1.4.1.99999.1.1
+    ...    OK: avg.cpu.usage.percent is 80% | '0#core.cpu.usage.percent'=70%;;;0;100 '1#core.cpu.usage.percent'=90%;;;0;100 avg.cpu.usage.percent=80%;;;0;100
+    # --set changes a text of the output, which can refer to the computed values
+    ...    22
+    ...    --set 'output.ok=CPU is fine: {aggregations.avg.cpu.usage.percent}% on average'
+    ...    CPU is fine: 26% on average | '0#core.cpu.usage.percent'=2%;;;0;100 '1#core.cpu.usage.percent'=50%;;;0;100 avg.cpu.usage.percent=26%;;;0;100
+    # the texts of the other statuses are templates too, followed by the details of
+    # the metrics out of their thresholds unless the matching detail_* is false
+    ...    23
+    ...    --warning-core=40 --set 'output.warning=CPU busy, {aggregations.avg.cpu.usage.percent}% on average: '
+    ...    CPU busy, 26% on average: '1#core.cpu.usage.percent' is 50% | '0#core.cpu.usage.percent'=2%;40;;0;100 '1#core.cpu.usage.percent'=50%;40;;0;100 avg.cpu.usage.percent=26%;;;0;100
+    ...    24
+    ...    --critical-avg=20 --set 'output.critical=CPU overloaded: {aggregations.avg.cpu.usage.percent}% on average' --set output.detail_critical=false
+    ...    CPU overloaded: 26% on average | '0#core.cpu.usage.percent'=2%;;;0;100 '1#core.cpu.usage.percent'=50%;;;0;100 avg.cpu.usage.percent=26%;;20;0;100
+    # with detail_ok, the OK text is followed by the details of every metric
+    ...    25
+    ...    --set 'output.ok=CPU OK, {aggregations.avg.cpu.usage.percent}% on average: ' --set output.detail_ok=true
+    ...    CPU OK, 26% on average: '0#core.cpu.usage.percent' is 2%, '1#core.cpu.usage.percent' is 50%, avg.cpu.usage.percent is 26% | '0#core.cpu.usage.percent'=2%;;;0;100 '1#core.cpu.usage.percent'=50%;;;0;100 avg.cpu.usage.percent=26%;;;0;100
+    # the shortcuts of the output reach every status
+    ...    26
+    ...    --critical-core=40 --output-critical='CRITICAL: {aggregations.avg.cpu.usage.percent}% on average' --output-detail-critical=false
+    ...    CRITICAL: 26% on average | '0#core.cpu.usage.percent'=2%;;40;0;100 '1#core.cpu.usage.percent'=50%;;40;0;100 avg.cpu.usage.percent=26%;;;0;100
 
 cgs-overrides-not-allowed ${tc}
     [Tags]    snmp    centreon-plugin-rust-snmp

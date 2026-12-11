@@ -177,7 +177,7 @@
     },
     "output": {
       "title": "Output stage",
-      "description": "Status messages and separators used to render the plugin output. The whole object is optional; every field falls back to its default: a generic message in case the state is OK, the details of non-OK metrics otherwise.\n\nMessages are templates: `{metrics.<name>}` and `{aggregations.<name>}` are replaced by the computed values.\n\nEvery field but `instance_separator` can be overridden from the command line with `--output-<field>` (dashes for underscores, e.g. `--output-detail-ok`) or `--set output.<field>=...`. The texts given that way cannot contain `|` or line breaks.",
+      "description": "Status messages and separators used to render the plugin output. The whole object is optional; every field falls back to its default: a generic message in case the state is OK, the details of non-OK metrics otherwise.\n\nMessages are templates, in every status and whether the details are appended or not: `{aggregations.<name>}` and the macros of the `collect` section holding a single value are replaced by their value. A message holding a macro with several values, such as `{metrics.<name>}` with one value per instance, is reported as written.\n\nEvery field but `instance_separator` can be overridden from the command line with `--output-<field>` (dashes for underscores, e.g. `--output-detail-ok`) or `--set output.<field>=...`. The texts given that way cannot contain `|` or line breaks.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
