@@ -5,6 +5,7 @@
 7210SAS
 7750SR
 Accedian
+--acq-specs-cache-duration
 ACS
 --add-cpu
 --add-disk-io
@@ -444,6 +445,7 @@ VS9
 vSAN
 Vserver
 vSphere
+vstats
 VTOM
 WaaS
 --warning-authserver-clients-timeout
