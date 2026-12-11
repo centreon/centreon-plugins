@@ -380,7 +380,6 @@ impl Command {
             return self.format_raw_response(&collect);
         }
 
-        let mut idx: u32 = 0;
         let mut metrics = vec![];
         let mut my_res = SnmpResult::new(HashMap::new());
         let mut status = Status::Ok;
@@ -452,11 +451,8 @@ impl Command {
                         let instance_name = match &prefix_str {
                             ExprResult::StrVector(v) => v.get(i).cloned().unwrap_or_default(),
                             ExprResult::Str(s) => s.to_string(),
-                            ExprResult::Empty => {
-                                let res = idx.to_string();
-                                idx += 1;
-                                res
-                            }
+                            // each metric numbers its own instances, as the rows of the table
+                            ExprResult::Empty => i.to_string(),
                             _ => {
                                 return Err(error::Error::InvalidJSON {
                                     message: format!(
@@ -502,11 +498,7 @@ impl Command {
                     // is named after the metric alone
                     let instance = match &metric.prefix {
                         Some(prefix) => Some(prefix.to_string()),
-                        None if self.reads_a_walk(&metric.value) => {
-                            let res = idx.to_string();
-                            idx += 1;
-                            Some(res)
-                        }
+                        None if self.reads_a_walk(&metric.value) => Some("0".to_string()),
                         None => None,
                     };
                     let with_instance = |name: &str| match &instance {
@@ -653,16 +645,12 @@ impl Command {
                 })?;
                 match &value {
                     ExprResult::Vector(v) => {
-                        for item in v {
+                        for (i, item) in v.iter().enumerate() {
                             let name = match &metric.prefix {
                                 Some(prefix) => {
                                     format!("{:?}#{}", prefix, metric.perfdata_name())
                                 }
-                                None => {
-                                    let res = format!("{}#{}", idx, metric.perfdata_name());
-                                    idx += 1;
-                                    res
-                                }
+                                None => format!("{}#{}", i, metric.perfdata_name()),
                             };
                             let current_status =
                                 compute_status(item, &metric.warning, &metric.critical)?;
