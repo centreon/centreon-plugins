@@ -42,6 +42,9 @@ pub enum Error {
     #[snafu(display("Unknown argument: {arg}\nUse --help to display available options"))]
     UnknownArgument { arg: String },
 
+    #[snafu(display("Invalid override '{arg}': {reason}"))]
+    InvalidOverride { arg: String, reason: String },
+
     #[snafu(display(
         "Invalid status '{}': expected one of OK, WARNING, CRITICAL, UNKNOWN",
         value
@@ -84,6 +87,11 @@ pub enum Error {
         "Empty response from the server. Does the community have sufficient permissions ?"
     ))]
     EmptyResponse {},
+
+    #[snafu(display(
+        "No value for the SNMP query '{name}': the device does not hold the OID {oid}"
+    ))]
+    NoSuchOid { name: String, oid: String },
     #[snafu(display(
         "Could not connect to {} is the hostname and the snmp community correct ? {}",
         url,

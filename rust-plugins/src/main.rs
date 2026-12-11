@@ -26,7 +26,7 @@
 //!
 //! # Usage
 //! ```text
-//! plugin -H <host> -p <port> -j <config.json> [--warning-<metric> <value>] [--critical-<metric> <value>]
+//! plugin -H <host> -p <port> -j <config.json> [--warning-<suffix> <value>] [--critical-<suffix> <value>]
 //! ```
 
 extern crate env_logger;
@@ -44,27 +44,76 @@ extern crate snafu;
 mod compute;
 mod generic;
 mod output;
+mod overrides;
 mod snmp;
 
 use env_logger::Env;
 use generic::{Command, FORMAT_VERSION, Status, error::*, schema_url};
 use lexopt::Arg;
 use log::trace;
+use overrides::Override;
+use serde_json::Value;
 use std::fs;
 
-/// Reads a JSON file and deserializes it into a [`Command`].
+/// Deserializes a collection document into a [`Command`].
 ///
 /// # Errors
-/// Returns an error if the file cannot be read, if the JSON is malformed, or if the
+/// Returns an error if the document does not describe a valid collection, or if the
 /// collection targets a format version this plugin does not support.
-fn json_to_command(file_name: &str) -> Result<Command, Error> {
-    // Transform content of the file into a string
-    let configuration = fs::read_to_string(file_name)?;
-    let command: Command = serde_json::from_str(&configuration)?;
+fn value_to_command(document: Value) -> Result<Command, Error> {
+    let command: Command = serde_json::from_value(document)?;
     // before anything else, so an incompatible collection is named as such instead of
     // failing later on a key that moved or disappeared
     command.check_format_version()?;
     Ok(command)
+}
+
+/// Deserializes the text of a collection file into a [`Command`].
+///
+/// # Errors
+/// Returns an error if the JSON is malformed, if it does not describe a valid
+/// collection, or if the collection targets an unsupported format version.
+fn text_to_command(configuration: &str) -> Result<Command, Error> {
+    let command: Command = serde_json::from_str(configuration)?;
+    command.check_format_version()?;
+    Ok(command)
+}
+
+/// Reports a collection file that cannot be read or is invalid, and exits.
+///
+/// With `--check-format`, an invalid collection exits with CRITICAL and an
+/// unreadable file with UNKNOWN; otherwise both exit with UNKNOWN.
+fn exit_invalid_collection(file: &str, error: &Error, check_format: bool) -> ! {
+    // a file that cannot be read says nothing about the collection itself
+    if !check_format || matches!(error, Error::Io { .. }) {
+        println!("UNKNOWN: Cannot read JSON file '{}': {}", file, error);
+        std::process::exit(Status::Unknown.into());
+    }
+    println!("JSON is INVALID: {}", error);
+    std::process::exit(Status::Critical.into());
+}
+
+/// Exits when the collection is invalid as written, so that its own errors are
+/// reported as such rather than blamed on the command-line overrides.
+fn exit_if_invalid_as_written(file: &str, configuration: &str, check_format: bool) {
+    if let Err(e) = text_to_command(configuration) {
+        exit_invalid_collection(file, &e, check_format);
+    }
+}
+
+/// Prints the message of an invalid command-line argument and exits with UNKNOWN.
+fn exit_unknown(error: &Error) -> ! {
+    println!("UNKNOWN: {}", error);
+    std::process::exit(3);
+}
+
+/// Adds an override built from the command line, unless its value is empty.
+fn push_override(overrides: &mut Vec<Override>, o: Result<Option<Override>, Error>) {
+    match o {
+        Ok(Some(o)) => overrides.push(o),
+        Ok(None) => {}
+        Err(e) => exit_unknown(&e),
+    }
 }
 
 fn main() -> Result<(), Error> {
@@ -106,9 +155,8 @@ fn snmp_plugin() -> Result<(), Error> {
     let mut check_response = false;
     let mut list_counters = false;
     let mut json_file: Option<String> = None;
-    let mut cmd: Option<Command>;
-    let mut warnings: Vec<(String, String)> = Vec::new();
-    let mut criticals: Vec<(String, String)> = Vec::new();
+    // applied in the order of the command line, so the last one wins
+    let mut overrides: Vec<Override> = Vec::new();
     loop {
         let arg = parser.next();
         match arg {
@@ -184,12 +232,41 @@ fn snmp_plugin() -> Result<(), Error> {
                         println!(
                             "  --no-data-status <STATUS>        Status when the filters keep no data: OK, WARNING, CRITICAL or UNKNOWN (default: UNKNOWN)"
                         );
-                        println!("  --warning-<METRIC> <VALUE>       Warning threshold for metric");
                         println!(
-                            "  --critical-<METRIC> <VALUE>      Critical threshold for metric"
+                            "  --warning-<SUFFIX> <VALUE>       Warning threshold of the metric with this threshold suffix"
                         );
                         println!(
-                            "  --check-format                   Check JSON file validity and exit"
+                            "  --critical-<SUFFIX> <VALUE>      Critical threshold of the metric with this threshold suffix"
+                        );
+                        println!("  --uom-<SUFFIX> <UOM>             Unit of the metric");
+                        println!(
+                            "  --name-<SUFFIX> <NAME>           New name of the metric, in its perfdata"
+                        );
+                        println!(
+                            "  --min-<SUFFIX> <NUMBER>          Minimum of the metric, in its perfdata"
+                        );
+                        println!(
+                            "  --max-<SUFFIX> <NUMBER>          Maximum of the metric, in its perfdata"
+                        );
+                        println!(
+                            "  --oid-<NAME> <OID>               OID of the SNMP query named NAME in the collection"
+                        );
+                        println!(
+                            "  --output-<FIELD> <VALUE>         Field of the output section (e.g. --output-ok, --output-detail-ok)"
+                        );
+                        println!(
+                            "  --set <PATH>=<VALUE>             Override a field of the collection (can be used multiple times)"
+                        );
+                        println!(
+                            "                                   An empty value leaves the field unchanged. Overridable paths\n                                   ([<id>]: name of the SNMP query, threshold suffix of the metric):"
+                        );
+                        println!(
+                            "{}",
+                            overrides::overridable_paths()
+                                .replace("    ", "                                     ")
+                        );
+                        println!(
+                            "  --check-format                   Check JSON file validity and exit\n                                   (0: valid, 1: valid with warnings, 2: invalid, 3: unreadable file)"
                         );
                         println!("  --check-response                 Display raw SNMP response");
                         println!("  --list-counters                  List all available metrics");
@@ -212,6 +289,11 @@ fn snmp_plugin() -> Result<(), Error> {
                         }
                         std::process::exit(0);
                     }
+                    Long("set") => {
+                        let arg = parser.value()?.into_string()?;
+                        trace!("New override: {}", arg);
+                        push_override(&mut overrides, Override::from_set(&arg));
+                    }
                     Long("check-format") => {
                         check_format = true;
                     }
@@ -223,20 +305,44 @@ fn snmp_plugin() -> Result<(), Error> {
                     }
                     t => match t {
                         Arg::Long(name) if name.starts_with("warning-") => {
-                            let wmetric = name[8..].to_string();
+                            let suffix = name[8..].to_string();
                             let value = parser.value()?.into_string()?;
-                            if !value.is_empty() {
-                                trace!("Warning stored for metric '{}'", wmetric);
-                                warnings.push((wmetric, value));
-                            }
+                            trace!("Warning stored for metric '{}'", suffix);
+                            push_override(
+                                &mut overrides,
+                                Override::threshold("warning", &suffix, &value),
+                            );
                         }
                         Arg::Long(name) if name.starts_with("critical-") => {
-                            let cmetric = name[9..].to_string();
+                            let suffix = name[9..].to_string();
                             let value = parser.value()?.into_string()?;
-                            if !value.is_empty() {
-                                trace!("Critical stored for metric '{}'", cmetric);
-                                criticals.push((cmetric, value));
-                            }
+                            trace!("Critical stored for metric '{}'", suffix);
+                            push_override(
+                                &mut overrides,
+                                Override::threshold("critical", &suffix, &value),
+                            );
+                        }
+                        Arg::Long(name)
+                            if ["uom-", "name-", "min-", "max-"]
+                                .iter()
+                                .any(|prefix| name.starts_with(prefix)) =>
+                        {
+                            let (field, id) = name
+                                .split_once('-')
+                                .map(|(f, i)| (f.to_string(), i.to_string()))
+                                .unwrap_or_default();
+                            let value = parser.value()?.into_string()?;
+                            push_override(&mut overrides, Override::element(&field, &id, &value));
+                        }
+                        Arg::Long(name) if name.starts_with("oid-") => {
+                            let suffix = name[4..].to_string();
+                            let value = parser.value()?.into_string()?;
+                            push_override(&mut overrides, Override::oid(&suffix, &value));
+                        }
+                        Arg::Long(name) if name.starts_with("output-") => {
+                            let suffix = name[7..].to_string();
+                            let value = parser.value()?.into_string()?;
+                            push_override(&mut overrides, Override::output(&suffix, &value));
                         }
                         Arg::Long(name) => {
                             println!(
@@ -269,51 +375,91 @@ fn snmp_plugin() -> Result<(), Error> {
             }
         }
     }
-    if let Some(file) = json_file {
-        if check_format {
-            println!("Check format of JSON file '{}'", file);
-        }
-        match json_to_command(&file) {
-            Ok(c) => {
-                cmd = Some(c);
-            }
-            Err(e) => {
-                if check_format {
-                    println!("JSON is INVALID: {}", e);
-                    std::process::exit(3);
-                } else {
-                    println!("UNKNOWN: Cannot read JSON file '{}': {}", file, e);
-                    std::process::exit(3);
-                }
-            }
-        }
-    } else {
+    let Some(file) = json_file else {
         println!("JSON file is required (use -j or --json argument)");
         std::process::exit(3);
-    }
-    if let Some(ref mut cmd) = cmd {
-        for (metric, value) in warnings {
-            cmd.add_warning(&metric, value);
-        }
-        for (metric, value) in criticals {
-            cmd.add_critical(&metric, value);
-        }
-    }
-
-    let cmd = match cmd {
-        Some(cmd) => cmd,
-        None => {
-            println!("UNKNOWN: JSON is empty");
-            std::process::exit(3);
-        }
     };
+    if check_format {
+        println!("Check format of JSON file '{}'", file);
+    }
+    let configuration = fs::read_to_string(&file)
+        .unwrap_or_else(|e| exit_invalid_collection(&file, &Error::from(e), check_format));
+    // with --check-format, the exit status follows the monitoring convention:
+    // 0 valid, 1 valid with warnings, 2 invalid, 3 not checked (unreadable file,
+    // bad command line)
+    let mut format_warnings = 0;
+    let (cmd, applied) = if overrides.is_empty() && !check_format {
+        // the usual run: the collection is deserialized once, as written
+        let cmd = text_to_command(&configuration)
+            .unwrap_or_else(|e| exit_invalid_collection(&file, &e, false));
+        (cmd, Vec::new())
+    } else {
+        let mut document: serde_json::Value = serde_json::from_str(&configuration)
+            .unwrap_or_else(|e| exit_invalid_collection(&file, &Error::from(e), check_format));
+        if check_format {
+            exit_if_invalid_as_written(&file, &configuration, true);
+            // reported on the collection as written, whatever the overrides given
+            for warning in overrides::identifier_collisions(&document) {
+                println!("WARNING: {}", warning);
+                format_warnings += 1;
+            }
+        }
+        // the collection as written is only checked again when the overrides
+        // fail, which spares a deserialization to the runs that succeed
+        let applied = overrides::apply(&mut document, &overrides).unwrap_or_else(|e| {
+            exit_if_invalid_as_written(&file, &configuration, check_format);
+            exit_unknown(&e)
+        });
+        let cmd = value_to_command(document).unwrap_or_else(|e| {
+            exit_if_invalid_as_written(&file, &configuration, check_format);
+            println!(
+                "UNKNOWN: Invalid collection once the command-line overrides are applied: {}",
+                e
+            );
+            std::process::exit(3);
+        });
+        (cmd, applied)
+    };
+    if check_format {
+        for line in &applied {
+            println!("Override applied: {}", line);
+        }
+    }
 
     if list_counters {
         cmd.list_counters();
+        if !applied.is_empty() {
+            println!("Applied overrides:");
+            for line in &applied {
+                println!("  {}", line);
+            }
+        }
         std::process::exit(0);
     }
 
     let url = format!("{}:{}", hostname, port);
+
+    // an overridden expression is checked as --check-format checks the collection,
+    // so that an unknown macro is reported instead of being computed as 0
+    if !check_format
+        && overrides.iter().any(Override::sets_expression)
+        && let Err(e) = cmd.execute(
+            &url,
+            &snmp_version,
+            &snmp_community,
+            &[],
+            &[],
+            true,
+            false,
+            no_data_status,
+        )
+    {
+        println!(
+            "UNKNOWN: Invalid collection once the command-line overrides are applied: {}",
+            e
+        );
+        std::process::exit(Status::Unknown.into());
+    }
 
     let result = cmd
         .execute(
@@ -329,14 +475,17 @@ fn snmp_plugin() -> Result<(), Error> {
         .unwrap_or_else(|e| {
             if check_format {
                 println!("JSON is INVALID: {}", e);
-            } else {
-                println!("UNKNOWN: {}", e);
+                std::process::exit(Status::Critical.into());
             }
-            std::process::exit(3);
+            println!("UNKNOWN: {}", e);
+            std::process::exit(Status::Unknown.into());
         });
 
     if check_format {
         println!("JSON is valid");
+        if format_warnings > 0 {
+            std::process::exit(Status::Warning.into());
+        }
     } else {
         println!("{}", result.output);
         std::process::exit(result.status.into());

@@ -23,6 +23,8 @@
 //! Provides functions to query SNMP agents via UDP, parse responses,
 //! and store results as vectors or scalars for metric computation.
 //!
+//! Single values (`snmp_get`) are read with a Get request, so that each OID is
+//! read exactly as given.
 //! Walks (`snmp_bulk_walk`, `snmp_bulk_walk_with_labels`) issue repeated
 //! GetBulk requests until the response leaves the requested subtree or the
 //! agent signals `EndOfMibView`. All standard SNMP value types (INTEGER,
@@ -46,7 +48,7 @@ use log::warn;
 use rasn::types::ObjectIdentifier;
 use rasn_smi::v2::{ApplicationSyntax, ObjectSyntax, SimpleSyntax};
 use rasn_snmp::{
-    v2::{BulkPdu, GetBulkRequest, Pdus, VarBind, VarBindValue},
+    v2::{BulkPdu, GetBulkRequest, GetRequest, Pdu, Pdus, VarBind, VarBindValue},
     v2c::Message,
     v3::VarBindValue::EndOfMibView,
 };
@@ -155,64 +157,50 @@ pub struct SnmpResult {
     last_oid: Vec<u32>,
 }
 
-/// Retrieves values for multiple OIDs in a single bulk request.
+/// Retrieves the values of several OIDs in a single Get request.
+///
+/// Each OID is read as given: an OID that does not end with `.0`, such as a
+/// table cell, is read itself and not the one following it. An OID the agent
+/// does not hold is left out of the result.
 ///
 /// # Arguments
 /// * `target` - Target address in "host:port" format
 /// * `_version` - SNMP version (e.g., "2c")
 /// * `community` - SNMP community string
-/// * `non_repeaters` - Number of non-repeating OIDs (typically 0 or 1)
-/// * `max_repetitions` - Maximum repetitions per OID
-/// * `oid` - Vector of OID strings to query
-/// * `names` - Vector of logical names (one per OID)
+/// * `oid_list` - OIDs to read
+/// * `names` - Logical names (one per OID)
 ///
 /// # Returns
 /// An Result<[`SnmpResult`]> containing the retrieved values indexed by name, or an error
-pub fn snmp_bulk_get(
+pub fn snmp_get(
     target: &str,
     _version: &str,
     community: &str,
-    non_repeaters: u32,
-    max_repetitions: u32,
-    oid_list: &Vec<&str>,
-    names: &Vec<&str>,
+    oid_list: &[&str],
+    names: &[&str],
 ) -> Result<SnmpResult> {
-    let mut oids_tab: Vec<Vec<u32>> = vec![];
+    let mut variable_bindings = Vec::with_capacity(oid_list.len());
     for oid_str in oid_list {
-        let mut oid = oid_to_vec(oid_str)?;
-        // As we only use bulk requests, we have to skip the trailing 0 if it exists or the first
-        // OID we are trying to get will never be requested
-        let _ = oid.pop_if(|val| *val == 0);
-        oids_tab.push(oid);
+        variable_bindings.push(VarBind {
+            name: ObjectIdentifier::new_unchecked(oid_to_vec(oid_str)?.into()),
+            value: VarBindValue::Unspecified,
+        });
     }
 
     let mut retval = SnmpResult {
         items: HashMap::new(),
         last_oid: Vec::new(),
     };
-    let request_id: i32 = 1;
 
-    let variable_bindings = oids_tab
-        .iter()
-        .map(|x| VarBind {
-            name: ObjectIdentifier::new_unchecked(x.to_vec().into()),
-            value: VarBindValue::Unspecified,
-        })
-        .collect::<Vec<VarBind>>();
-
-    let pdu = BulkPdu {
-        request_id,
-        variable_bindings,
-        non_repeaters,
-        max_repetitions,
-    };
-
-    let get_request: GetBulkRequest = GetBulkRequest(pdu);
-
-    let message: Message<GetBulkRequest> = Message {
+    let message: Message<Pdus> = Message {
         version: 1.into(),
         community: community.to_string().as_bytes().into(),
-        data: get_request,
+        data: Pdus::GetRequest(GetRequest(Pdu {
+            request_id: 1,
+            error_status: 0,
+            error_index: 0,
+            variable_bindings,
+        })),
     };
     let decoded = get_data_from_udp(target, message)?;
 
@@ -262,12 +250,10 @@ pub fn snmp_bulk_walk(
             variable_bindings,
         };
 
-        let get_request: GetBulkRequest = GetBulkRequest(pdu);
-
-        let message: Message<GetBulkRequest> = Message {
+        let message: Message<Pdus> = Message {
             version: 1.into(),
             community: community.to_string().as_bytes().into(),
-            data: get_request,
+            data: Pdus::GetBulkRequest(GetBulkRequest(pdu)),
         };
 
         let decoded = get_data_from_udp(target, message)?;
@@ -327,12 +313,10 @@ pub fn snmp_bulk_walk_with_labels(
             variable_bindings,
         };
 
-        let get_request: GetBulkRequest = GetBulkRequest(pdu);
-
-        let message: Message<GetBulkRequest> = Message {
+        let message: Message<Pdus> = Message {
             version: 1.into(),
             community: community.to_string().as_bytes().into(),
-            data: get_request,
+            data: Pdus::GetBulkRequest(GetBulkRequest(pdu)),
         };
 
         // Send the message through an UDP socket
@@ -419,6 +403,8 @@ impl SnmpResult {
         mut key_for: impl FnMut(usize, &str) -> Vec<String>,
     ) -> Result<bool> {
         let mut completed = false;
+        // the names received have no leading dot, unlike the OIDs a collection may declare
+        let oid = oid.strip_prefix('.').unwrap_or(oid);
 
         if let Pdus::Response(resp) = &decoded.data {
             for (idx, var) in resp.0.variable_bindings.iter().enumerate() {
@@ -531,11 +517,11 @@ fn oid_to_vec(oid: &str) -> Result<Vec<u32>> {
 // `tests::fake_snmp_agent`) so the request/response loop in `snmp_bulk_walk`
 // and friends can be exercised without a real network.
 #[cfg(test)]
-fn get_data_from_udp(_target: &str, message: Message<GetBulkRequest>) -> Result<Message<Pdus>> {
+fn get_data_from_udp(_target: &str, message: Message<Pdus>) -> Result<Message<Pdus>> {
     tests::fake_snmp_agent(message)
 }
 #[cfg(not(test))]
-fn get_data_from_udp(target: &str, message: Message<GetBulkRequest>) -> Result<Message<Pdus>> {
+fn get_data_from_udp(target: &str, message: Message<Pdus>) -> Result<Message<Pdus>> {
     use crate::generic::error::Error::{
         FailedToConnectToHost, IncompleteSnmpPduSend, InvalidSnmpPduDecode, InvalidSnmpPduEncode,
     };
@@ -587,7 +573,7 @@ mod tests {
         v1::{Counter, Gauge, IpAddress, TimeTicks},
         v2::{Counter64, ToOpaque},
     };
-    use rasn_snmp::v2::{Pdu, Response};
+    use rasn_snmp::v2::Response;
 
     /// Base OID for a fake table with more rows (12) than `max_repetitions`
     /// (hardcoded to 10 in `snmp_bulk_walk`), so a walk over it forces two
@@ -613,33 +599,32 @@ mod tests {
         }
     }
 
-    /// A fake SNMP agent: given a GetBulk request, returns canned rows so
-    /// `snmp_bulk_walk`'s request/response loop can be exercised without a
-    /// real network. The scenario is picked purely from the requested OID, so
-    /// tests stay deterministic and safe to run in parallel.
-    pub(super) fn fake_snmp_agent(message: Message<GetBulkRequest>) -> Result<Message<Pdus>> {
-        let request = message.data.0;
+    /// Values held by the fake agent for Get requests: two scalars, and the
+    /// cells of `SHORT_TABLE_OID` with the values a walk over it returns.
+    const GET_VALUES: &[(&str, i64)] = &[
+        ("1.3.6.1.2.1.1.3.0", 100),
+        ("1.3.6.1.2.1.1.5.0", 200),
+        ("1.3.6.1.4.1.99999.1.1", 10),
+        ("1.3.6.1.4.1.99999.1.2", 20),
+    ];
+
+    /// A fake SNMP agent: returns canned rows so that the request/response loops
+    /// can be exercised without a real network. The scenario is picked purely
+    /// from the request, so tests stay deterministic and safe to run in parallel.
+    pub(super) fn fake_snmp_agent(message: Message<Pdus>) -> Result<Message<Pdus>> {
+        let request = match message.data {
+            Pdus::GetRequest(GetRequest(pdu)) => return fake_get(pdu),
+            Pdus::GetBulkRequest(GetBulkRequest(pdu)) => pdu,
+            other => {
+                return Err(InvalidSnmpValue {
+                    detail: format!("the fake agent does not handle {:?}", other),
+                });
+            }
+        };
         let requested_str = request.variable_bindings[0].name.to_string();
 
         if requested_str.starts_with(TRANSPORT_ERROR_OID) {
             return Err(EmptyResponse {});
-        }
-
-        // A "get" request (snmp_bulk_get) asks for several distinct,
-        // single-instance OIDs in one request, unlike a walk which always
-        // requests exactly one OID per round trip. Answer each directly.
-        if request.variable_bindings.len() > 1 {
-            let oids: Vec<String> = request
-                .variable_bindings
-                .iter()
-                .map(|vb| vb.name.to_string())
-                .collect();
-            let vars = oids
-                .iter()
-                .enumerate()
-                .map(|(i, oid)| (oid.as_str(), (i as i64 + 1) * 100))
-                .collect();
-            return Ok(response_message(vars));
         }
 
         let (table_prefix, table_len, out_of_subtree): (&str, i64, Option<(&str, i64)>) =
@@ -688,6 +673,35 @@ mod tests {
         })
     }
 
+    /// Answers a Get request as a real agent does: with the value of each OID
+    /// requested, as requested, or `noSuchObject` when it holds none.
+    fn fake_get(request: Pdu) -> Result<Message<Pdus>> {
+        let mut variable_bindings = Vec::new();
+        for vb in &request.variable_bindings {
+            let oid = vb.name.to_string();
+            if oid.starts_with(TRANSPORT_ERROR_OID) {
+                return Err(EmptyResponse {});
+            }
+            match GET_VALUES.iter().find(|(known, _)| *known == oid) {
+                Some((_, value)) => variable_bindings.push(integer_varbind(&oid, *value)),
+                None => variable_bindings.push(VarBind {
+                    name: vb.name.clone(),
+                    value: VarBindValue::NoSuchObject,
+                }),
+            }
+        }
+        Ok(Message {
+            version: 1.into(),
+            community: "public".as_bytes().into(),
+            data: Pdus::Response(Response(Pdu {
+                request_id: request.request_id,
+                error_status: 0,
+                error_index: 0,
+                variable_bindings,
+            })),
+        })
+    }
+
     #[test]
     fn test_snmp_bulk_walk() {
         // collects every row across multiple bulk pages
@@ -717,16 +731,26 @@ mod tests {
     }
 
     #[test]
-    fn test_snmp_bulk_get() {
-        // fetches several distinct OIDs in a single round trip
-        let result = snmp_bulk_get(
+    fn a_walk_of_an_oid_with_a_leading_dot_collects_the_subtree() {
+        let oid = format!(".{CPU_TABLE_OID}");
+        let result = snmp_bulk_walk("test:161", "2c", "public", &oid, "cpu").unwrap();
+
+        match result.items.get("cpu").unwrap() {
+            ExprResult::Vector(v) => assert_eq!(v.len(), CPU_TABLE_LEN as usize),
+            other => panic!("expected a numeric vector, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_snmp_get() {
+        // fetches several distinct OIDs in a single round trip, each as given:
+        // the trailing .0 of a scalar is kept
+        let result = snmp_get(
             "test:161",
             "2c",
             "public",
-            2,
-            0,
-            &vec!["1.3.6.1.2.1.1.3.0", "1.3.6.1.2.1.1.5.0"],
-            &vec!["uptime", "name"],
+            &["1.3.6.1.2.1.1.3.0", ".1.3.6.1.2.1.1.5.0"],
+            &["uptime", "name"],
         )
         .unwrap();
 
@@ -740,20 +764,44 @@ mod tests {
         );
 
         // propagates transport errors
-        let result = snmp_bulk_get(
-            "test:161",
-            "2c",
-            "public",
-            1,
-            0,
-            &vec![TRANSPORT_ERROR_OID],
-            &vec!["x"],
-        );
+        let result = snmp_get("test:161", "2c", "public", &[TRANSPORT_ERROR_OID], &["x"]);
         assert!(result.is_err());
 
         // propagates invalid-oid errors before any network call
-        let result = snmp_bulk_get("test:161", "2c", "public", 1, 0, &vec![""], &vec!["x"]);
+        let result = snmp_get("test:161", "2c", "public", &[""], &["x"]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn a_get_of_a_table_cell_reads_that_cell_and_not_the_next_one() {
+        let result = snmp_get(
+            "test:161",
+            "2c",
+            "public",
+            &["1.3.6.1.4.1.99999.1.1"],
+            &["cell"],
+        )
+        .unwrap();
+
+        assert_eq!(
+            result.items.get("cell").unwrap(),
+            &ExprResult::Vector(vec![10.0])
+        );
+    }
+
+    #[test]
+    fn a_get_of_an_oid_the_agent_does_not_hold_leaves_it_out() {
+        let result = snmp_get(
+            "test:161",
+            "2c",
+            "public",
+            &["1.3.6.1.2.1.1.3.0", "1.3.6.1.2.1.1.3"],
+            &["uptime", "missing"],
+        )
+        .unwrap();
+
+        assert!(result.items.contains_key("uptime"));
+        assert!(!result.items.contains_key("missing"));
     }
 
     #[test]

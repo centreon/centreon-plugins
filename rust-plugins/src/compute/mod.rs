@@ -48,6 +48,31 @@ lalrpop_mod!(
     grammar
 );
 
+/// Checks that `expr` is a valid expression, without evaluating it.
+///
+/// # Errors
+/// Returns the parse error when `expr` is not a valid expression.
+pub fn check_expression(expr: &str) -> Result<(), String> {
+    use lalrpop_util::ParseError;
+    grammar::ExprParser::new()
+        .parse(lexer::Lexer::new(expr))
+        .map(|_| ())
+        .map_err(|e| match e {
+            ParseError::InvalidToken { location } => {
+                format!("invalid character at position {}", location + 1)
+            }
+            ParseError::UnrecognizedEof { .. } => "unexpected end of expression".to_string(),
+            ParseError::UnrecognizedToken {
+                token: (start, _, _),
+                ..
+            }
+            | ParseError::ExtraToken {
+                token: (start, _, _),
+            } => format!("unexpected token at position {}", start + 1),
+            ParseError::User { .. } => "invalid character".to_string(),
+        })
+}
+
 /// Matches an `{identifier}` placeholder in a string template.
 ///
 /// Compiled once, on first use, instead of on every [`Parser::eval_str`] call.
@@ -58,6 +83,13 @@ lalrpop_mod!(
 static PLACEHOLDER_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\{[a-zA-Z_][a-zA-Z0-9_.]*\}").expect("the placeholder pattern is a valid regex")
 });
+
+/// Names of the macros an expression or a template refers to, `{name}` giving `name`.
+pub fn macros(expr: &str) -> impl Iterator<Item = &str> {
+    PLACEHOLDER_RE
+        .find_iter(expr)
+        .map(|m| &m.as_str()[1..m.as_str().len() - 1])
+}
 
 /// Definition of a single metric to compute and report.
 ///
@@ -77,19 +109,35 @@ pub struct Metric {
     pub uom: String,
     /// Optional expression for the minimum bound.
     pub min_expr: Option<String>,
-    /// Optional static minimum value.
+    /// Optional static minimum value, ignored when `min_expr` is set. Overriding it
+    /// from the command line removes `min_expr`.
     pub min: Option<f64>,
     /// Optional expression for the maximum bound.
     pub max_expr: Option<String>,
-    /// Optional static maximum value.
+    /// Optional static maximum value, ignored when `max_expr` is set. Overriding it
+    /// from the command line removes `max_expr`.
     pub max: Option<f64>,
-    /// Identifier used with `--warning-<suffix>` and `--critical-<suffix>` CLI flags.
+    /// Identifier used with `--warning-<suffix>` and `--critical-<suffix>` CLI flags,
+    /// and in the `--set compute.metrics[<suffix>].<field>` overrides.
     #[serde(rename = "threshold-suffix")]
     pub threshold_suffix: Option<String>,
     /// Warning threshold in Nagios format (e.g., `"10:20"`, `"@5:10"`).
     pub warning: Option<String>,
     /// Critical threshold in Nagios format.
     pub critical: Option<String>,
+    /// Name of the perfdata when overridden from the command line, written under
+    /// [`PERFDATA_NAME_KEY`](crate::overrides::PERFDATA_NAME_KEY): `name` keeps
+    /// identifying the metric, in the overrides as in the expressions.
+    #[serde(rename = "#perfdata_name")]
+    pub perfdata_name: Option<String>,
+}
+
+impl Metric {
+    /// Returns the name of the perfdata: the overridden one, or else `name`.
+    #[must_use]
+    pub fn perfdata_name(&self) -> &str {
+        self.perfdata_name.as_deref().unwrap_or(&self.name)
+    }
 }
 
 fn empty_string() -> String {
@@ -202,6 +250,13 @@ mod test {
 
     fn init() {
         let _ = env_logger::builder().is_test(true).try_init();
+    }
+
+    #[test]
+    fn the_macros_of_an_expression_are_listed_without_their_braces() {
+        let names: Vec<&str> = super::macros("Max({cpu}) + {mem.free} / 2").collect();
+        assert_eq!(names, vec!["cpu", "mem.free"]);
+        assert_eq!(super::macros("100 - 2").count(), 0);
     }
 
     #[test]

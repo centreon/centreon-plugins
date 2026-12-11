@@ -33,9 +33,9 @@ pub mod error;
 
 use self::error::Result;
 use crate::{
-    compute::{Compute, Parser, ast::ExprResult, threshold::Threshold},
+    compute::{Compute, Metric, Parser, ast::ExprResult, macros, threshold::Threshold},
     output::{Output, OutputFormatter},
-    snmp::{SnmpResult, snmp_bulk_get, snmp_bulk_walk, snmp_bulk_walk_with_labels},
+    snmp::{SnmpResult, snmp_bulk_walk, snmp_bulk_walk_with_labels, snmp_get},
 };
 use log::{debug, trace};
 use regex::Regex;
@@ -192,6 +192,19 @@ pub struct Command {
 }
 
 impl Command {
+    /// Tells whether an expression reads a value collected by a walk, directly or through
+    /// one of its labels (`{name.label}`), and so yields one value per instance of a table.
+    fn reads_a_walk(&self, expr: &str) -> bool {
+        macros(expr).any(|name| {
+            self.collect.snmp.iter().any(|s| {
+                matches!(s.query, QueryType::Walk)
+                    && name
+                        .strip_prefix(s.name.as_str())
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+            })
+        })
+    }
+
     /// Checks that this plugin supports the format version the collection targets.
     ///
     /// # Errors
@@ -241,62 +254,6 @@ fn compute_status(value: &f64, warn: &Option<String>, crit: &Option<String>) -> 
 }
 
 impl Command {
-    /// Sets the warning threshold for the metric identified by `name`
-    /// (matched against `threshold_suffix` in the compute config).
-    pub fn add_warning(&mut self, name: &str, value: String) {
-        if let Some(metric) =
-            self.compute
-                .metrics
-                .iter_mut()
-                .find(|metric| match &metric.threshold_suffix {
-                    Some(suffix) => suffix == name,
-                    None => false,
-                })
-        {
-            debug!("Adding warning to metric {}", metric.name);
-            metric.warning = Some(value);
-        } else if let Some(aggregations) = self.compute.aggregations.as_mut()
-            && let Some(metric) =
-                aggregations
-                    .iter_mut()
-                    .find(|metric| match &metric.threshold_suffix {
-                        Some(suffix) => suffix == name,
-                        None => false,
-                    })
-        {
-            debug!("Adding warning to aggregation metric {}", metric.name);
-            metric.warning = Some(value);
-        }
-    }
-
-    /// Sets the critical threshold for the metric identified by `name`
-    /// (matched against `threshold_suffix` in the compute config).
-    pub fn add_critical(&mut self, name: &str, value: String) {
-        if let Some(metric) =
-            self.compute
-                .metrics
-                .iter_mut()
-                .find(|metric| match &metric.threshold_suffix {
-                    Some(suffix) => suffix == name,
-                    None => false,
-                })
-        {
-            metric.critical = Some(value);
-            debug!("Adding critical to metric {}", metric.name);
-        } else if let Some(aggregations) = self.compute.aggregations.as_mut()
-            && let Some(metric) =
-                aggregations
-                    .iter_mut()
-                    .find(|metric| match &metric.threshold_suffix {
-                        Some(suffix) => suffix == name,
-                        None => false,
-                    })
-        {
-            debug!("Adding critical to aggregation metric {}", metric.name);
-            metric.critical = Some(value);
-        }
-    }
-
     /// Formats raw SNMP response for simple display
     fn format_raw_response(&self, collect: &[SnmpResult]) -> Result<CmdResult> {
         let mut lines = Vec::new();
@@ -381,8 +338,20 @@ impl Command {
         }
 
         if !to_get.is_empty() {
-            let r = snmp_bulk_get(target, version, community, 1, 1, &to_get, &get_name);
-            collect.push(r?);
+            let r = snmp_get(target, version, community, &to_get, &get_name)?;
+            // a leaf the device does not hold would otherwise be computed as 0, a value
+            // nobody could tell from a real one
+            if let Some((name, oid)) = get_name
+                .iter()
+                .zip(&to_get)
+                .find(|(name, _)| !r.items.contains_key(**name))
+            {
+                return Err(error::Error::NoSuchOid {
+                    name: name.to_string(),
+                    oid: oid.to_string(),
+                });
+            }
+            collect.push(r);
         }
         if collect.is_empty() {
             return Err(error::Error::EmptyResponse {});
@@ -423,7 +392,6 @@ impl Command {
             return self.format_raw_response(&collect);
         }
 
-        let mut idx: u32 = 0;
         let mut metrics = vec![];
         let mut my_res = SnmpResult::new(HashMap::new());
         let mut status = Status::Ok;
@@ -495,11 +463,8 @@ impl Command {
                         let instance_name = match &prefix_str {
                             ExprResult::StrVector(v) => v.get(i).cloned().unwrap_or_default(),
                             ExprResult::Str(s) => s.to_string(),
-                            ExprResult::Empty => {
-                                let res = idx.to_string();
-                                idx += 1;
-                                res
-                            }
+                            // each metric numbers its own instances, as the rows of the table
+                            ExprResult::Empty => i.to_string(),
                             _ => {
                                 return Err(error::Error::InvalidJSON {
                                     message: format!(
@@ -519,7 +484,7 @@ impl Command {
                             continue;
                         }
                         // and now concatenate to form the full perfdata
-                        let name = format!("'{}#{}'", instance_name, metric.name);
+                        let name = format!("'{}#{}'", instance_name, metric.perfdata_name());
                         let current_status =
                             compute_status(item, &metric.warning, &metric.critical)?;
                         status = worst(status, current_status);
@@ -540,25 +505,31 @@ impl Command {
                     }
                 }
                 ExprResult::Number(s) => {
-                    let name = match &metric.prefix {
-                        Some(prefix) => {
-                            format!("{}#{}", prefix, metric.name)
-                        }
-                        None => {
-                            let res = format!("{}#{}", idx, metric.name);
-                            idx += 1;
-                            res
-                        }
+                    // a value read from a table keeps its instance, even when the table
+                    // has a single row; a leaf read by a Get has none to tell apart, so it
+                    // is named after the metric alone
+                    let instance = match &metric.prefix {
+                        Some(prefix) => Some(prefix.to_string()),
+                        None if self.reads_a_walk(&metric.value) => Some("0".to_string()),
+                        None => None,
                     };
+                    let with_instance = |name: &str| match &instance {
+                        Some(instance) => format!("{instance}#{name}"),
+                        None => name.to_string(),
+                    };
+                    // filtered on the name of the collection, so that a filter given on
+                    // the command line does not depend on a renaming
+                    let filtered = with_instance(&metric.name);
                     if !re_in.is_empty() {
                         // If one filter is matched, we keep the metric
-                        if !re_in.iter().any(|re| re.is_match(&name)) {
+                        if !re_in.iter().any(|re| re.is_match(&filtered)) {
                             continue;
                         }
                     }
-                    if !re_out.is_empty() && re_out.iter().any(|re| re.is_match(&name)) {
+                    if !re_out.is_empty() && re_out.iter().any(|re| re.is_match(&filtered)) {
                         continue;
                     }
+                    let name = with_instance(metric.perfdata_name());
                     let current_status = compute_status(s, &metric.warning, &metric.critical)?;
                     status = worst(status, current_status);
                     let w = metric.warning.as_deref();
@@ -686,16 +657,12 @@ impl Command {
                 })?;
                 match &value {
                     ExprResult::Vector(v) => {
-                        for item in v {
+                        for (i, item) in v.iter().enumerate() {
                             let name = match &metric.prefix {
                                 Some(prefix) => {
-                                    format!("{:?}#{}", prefix, metric.name)
+                                    format!("{:?}#{}", prefix, metric.perfdata_name())
                                 }
-                                None => {
-                                    let res = format!("{}#{}", idx, metric.name);
-                                    idx += 1;
-                                    res
-                                }
+                                None => format!("{}#{}", i, metric.perfdata_name()),
                             };
                             let current_status =
                                 compute_status(item, &metric.warning, &metric.critical)?;
@@ -717,7 +684,7 @@ impl Command {
                         }
                     }
                     ExprResult::Number(s) => {
-                        let name = &metric.name;
+                        let name = metric.perfdata_name();
                         let current_status = compute_status(s, &metric.warning, &metric.critical)?;
                         status = worst(status, current_status);
                         let w = metric.warning.as_deref();
@@ -758,18 +725,15 @@ impl Command {
         Ok(CmdResult { status, output })
     }
 
-    /// Lists all available metrics
+    /// Lists the SNMP queries and all available metrics
     pub fn list_counters(&self) {
+        println!("SNMP queries:");
+        for snmp in &self.collect.snmp {
+            println!("  {} {} (--oid-{})", snmp.name, snmp.oid, snmp.name);
+        }
         println!("Available metrics:");
-
-        if !self.compute.metrics.is_empty() {
-            for metric in &self.compute.metrics {
-                let suffix = metric.threshold_suffix.as_deref().unwrap_or("(no suffix)");
-                println!(
-                    "  {} (--warning-{}, --critical-{})",
-                    metric.name, suffix, suffix
-                );
-            }
+        for metric in &self.compute.metrics {
+            println!("  {}", counter_line(metric));
         }
 
         if let Some(aggregations) = self.compute.aggregations.as_ref()
@@ -777,14 +741,24 @@ impl Command {
         {
             println!("Aggregations:");
             for metric in aggregations {
-                let suffix = metric.threshold_suffix.as_deref().unwrap_or("(no suffix)");
-                println!(
-                    "  {} (--warning-{}, --critical-{})",
-                    metric.name, suffix, suffix
-                );
+                println!("  {}", counter_line(metric));
             }
         }
     }
+}
+
+/// Describes a metric or an aggregation for `--list-counters`: its name, the
+/// perfdata name given on the command line if any, and its threshold options.
+fn counter_line(metric: &Metric) -> String {
+    let suffix = metric.threshold_suffix.as_deref().unwrap_or("(no suffix)");
+    let renamed = match &metric.perfdata_name {
+        Some(perfdata_name) => format!(" [perfdata: {perfdata_name}]"),
+        None => String::new(),
+    };
+    format!(
+        "{}{renamed} (--warning-{suffix}, --critical-{suffix})",
+        metric.name
+    )
 }
 
 #[cfg(test)]
@@ -806,6 +780,30 @@ mod tests {
         .unwrap_or_else(|e| panic!("{path}: {e}"));
 
         assert_eq!(schema["$id"].as_str(), Some(schema_url().as_str()));
+    }
+
+    #[test]
+    fn only_the_values_of_a_walk_are_instances_of_a_table() {
+        let command: Command = serde_json::from_str(
+            r#"{
+                "format_version": 0,
+                "collect": { "snmp": [
+                    { "name": "uptime", "oid": ".1.3.6.1.2.1.1.3.0", "query": "Get" },
+                    { "name": "cpu", "oid": ".1.3.6.1.2.1.25.3.3.1.2", "query": "Walk" },
+                    { "name": "storage", "oid": ".1.3.6.1.2.1.25.2.3.1", "query": "Walk",
+                      "labels": { "6": "used" } }
+                ] },
+                "compute": { "metrics": [] }
+            }"#,
+        )
+        .unwrap();
+
+        assert!(!command.reads_a_walk("{uptime} / 100"));
+        assert!(!command.reads_a_walk("42"));
+        assert!(command.reads_a_walk("{uptime} + {cpu}"));
+        assert!(command.reads_a_walk("{storage.used}"));
+        // a name that only starts like the one of a walk is another macro
+        assert!(!command.reads_a_walk("{cpus}"));
     }
 
     #[test]

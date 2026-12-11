@@ -1,0 +1,26 @@
+{
+  "$schema": "https://centreon.github.io/centreon-plugins/rs-collections/snmp/v0/rs-collection.schema.json",
+  "format_version": 0,
+  "collect": {
+    "snmp": [
+      {
+        "name": "query",
+        "oid": ".1.3.6.1.2.1.1.3.0",
+        "query": "Get"
+      }
+    ]
+  },
+  "compute": {
+    "metrics": [
+      {
+        "name": "value",
+        "value": "{query}",
+        "threshold-suffix": "value"
+      }
+    ],
+    "aggregations": []
+  },
+  "output": {
+    "ok": "OK: current value is {query}"
+  }
+}
