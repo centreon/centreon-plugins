@@ -407,6 +407,33 @@
           "default": false,
           "crudKey": "id",
           "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000006",
+          "body": "<?xml version=\"1.0\"?>\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Début\"><data format=\"section\"><section title=\"Result\"><key name=\"Model\" value=\"SN310\"/><key name=\"Version\" value=\"4.8.0\"/><key name=\"SerialNumber\" value=\"SN310A1234ABCDE\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "system property (fabricated)",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "system property",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
         }
       ],
       "responseMode": null
