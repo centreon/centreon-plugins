@@ -1058,6 +1058,34 @@ sub cloudtrail_trail_status {
     return $trail_status;
 }
 
+sub inspector2_list_findings_set_cmd {
+    my ($self, %options) = @_;
+
+    return if (defined($self->{option_results}->{command_options}) && $self->{option_results}->{command_options} ne '');
+
+    my $cmd_options = "inspector2 list-findings --region $self->{option_results}->{region} --output json";
+    if (defined($options{filter_criteria}) && scalar(keys %{$options{filter_criteria}}) > 0) {
+        my $filter_criteria = JSON::XS->new->utf8->canonical->encode($options{filter_criteria});
+        # protect single quotes for the shell
+        $filter_criteria =~ s/'/'\\''/g;
+        $cmd_options .= " --filter-criteria '$filter_criteria'";
+    }
+    $cmd_options .= " --endpoint-url $self->{endpoint_url}" if (defined($self->{endpoint_url}) && $self->{endpoint_url} ne '');
+    $cmd_options .= " --no-verify-ssl 2>/dev/null" if (defined($self->{option_results}->{skip_ssl_check}));
+
+    return $cmd_options;
+}
+
+sub inspector2_list_findings {
+    my ($self, %options) = @_;
+
+    # aws cli handles pagination by itself
+    my $cmd_options = $self->inspector2_list_findings_set_cmd(%options);
+    my $raw_results = $self->execute(cmd_options => $cmd_options);
+
+    return defined($raw_results->{findings}) ? $raw_results->{findings} : [];
+}
+
 1;
 
 __END__
