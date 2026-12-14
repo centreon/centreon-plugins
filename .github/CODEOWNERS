@@ -44,3 +44,13 @@ selinux/**                          @centreon/owners-pipelines
 **/dependency-analysis.yml           @centreon/owners-security
 **/gitleaks-analysis.yml             @centreon/owners-security
 **/secu-*.yml                        @centreon/owners-security
+
+# Agent entry points and developer documentation
+/AGENTS.md                           @centreon/owners-connectors
+/CLAUDE.md                           @centreon/owners-connectors
+**/ARCHITECTURE.md                   @centreon/owners-connectors
+/doc/documentation.md                @centreon/owners-connectors
+/doc/guides.md                       @centreon/owners-connectors
+/doc/adr.md                          @centreon/owners-connectors
+/doc/perl/                           @centreon/owners-connectors
+/.claude/                            @centreon/owners-connectors

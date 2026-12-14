@@ -1,3 +1,6 @@
+> [!WARNING]
+> This legacy CI documentation is partly outdated and being replaced by the [packaging layer file](../packaging/ARCHITECTURE.md) and the CI section of the [repository map](../ARCHITECTURE.md#ci). On conflict, the new documentation wins. Start with [`doc/documentation.md`](documentation.md).
+
 # Continuous integration
 
 ## Introduction

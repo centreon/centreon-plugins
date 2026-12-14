@@ -1,0 +1,30 @@
+# AGENTS.md
+
+Entry point for coding agents and developers working on this repository: what it is, which instructions win, how to branch and commit, where the documentation lives.
+
+## Project
+
+centreon-plugins holds the Centreon monitoring plugins: Perl scripts compatible with the Nagios plugin format (exit code `0` OK, `1` WARNING, `2` CRITICAL, `3` UNKNOWN, a short message, an optional long output, performance data). A plugin queries the monitored system (SNMP, HTTP API, CLI, SQL, WSMAN...) and exposes modes, one check each. Each plugin is packaged on its own, then modelled in a Plugin Pack outside this repository. Terms: [glossary](doc/perl/glossary.md).
+
+## Priority of instructions
+
+ADRs > repository docs (`ARCHITECTURE.md` files, [`doc/perl/`](doc/perl/), [`doc/documentation.md`](doc/documentation.md), `.claude/rules/`) > legacy developer doc ([`doc/en/`](doc/en/), being replaced) > personal files.
+On conflict, follow the higher one and flag it. Safety rules (no force push, no secrets, no hook bypass) always apply.
+
+## Branches and commits
+
+- Branch from `develop`. External contributors work on a fork.
+- Centreon team: the branch name is `<JIRA-ID>-<scope>-<short-summary>`, with the commit scope and a summary of 3 or 4 words, hyphen-separated, no type (`CTOR-1234-vmware-renew-expired-acq-specs`). The PR description carries `Refs: CTOR-1234` on its own line. External contributors reference the GitHub issue (`Fixes #<issue>`).
+- Commits follow Conventional Commits, `<type>(<scope>): <description>`, with the monitored technology or the plugin path as scope (`fix(vmware): ...`, `feat(storage::ibm::flashsystem::restapi): ...`). Types: `feat` (new plugin, new mode, change across plugins), `enh` (new option or improvement of an existing mode), `fix`, `docs`, `refactor`, `perf`, `test`, `ci`, `chore`.
+- New plugin: a first commit with `plugin.pm` and its custom mode, then one commit per mode or per group of tightly linked modes.
+- Enable the hooks once per clone: `git config core.hooksPath .githooks`. Never bypass them (`--no-verify`) nor commit signing.
+- Pull requests keep the matching section of the [PR template](.github/PULL_REQUEST_TEMPLATE.md) and delete the other one.
+- In a PR or a review, say what ran, what did not, and what could not be checked (a CI-only job, the packaged binary). Mark the rest as unverified.
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): repository map, zones and their layer files.
+- Before planning or changing code in a zone, read its layer file, listed in [ARCHITECTURE.md](ARCHITECTURE.md).
+- [Documentation guide](doc/documentation.md): where each piece of information goes. Read it before changing anything under `doc/` or any `ARCHITECTURE.md`.
+- Perl stack: [guides](doc/perl/guide/README.md), [ADR index](doc/perl/adr/index.md), [glossary](doc/perl/glossary.md).
+- Running the tests: [tests/README.md](tests/README.md).
