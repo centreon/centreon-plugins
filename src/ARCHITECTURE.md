@@ -16,7 +16,8 @@ The same product on another protocol is a sibling plugin (`.../snmp/` next to `.
 
 ## A new mode
 
-- Inherits `centreon::plugins::templates::counter`, with `force_new_perfdata => 1` in `new` and a `nlabel` on every metric counter.
+- Inherits `centreon::plugins::templates::counter`, with a `nlabel` on every metric counter.
+- `force_new_perfdata => 1` in `new`, whatever the base class (hardware template included).
 - Status counters: `type => COUNTER_KIND_TEXT`, `closure_custom_threshold_check => \&catalog_status_threshold_ng`, no `nlabel`, no perfdata.
 - Service discovery lives in the mode of the object (`disco_format`, `disco_show` reusing `manage_selection`), never in a separate `list-*` mode. The mode is named after the object (`jobs`, `disks`).
 - Instance filters: `--include-<attribute>` / `--exclude-<attribute>` through `is_excluded`. `--filter-counters` comes from the template: do not declare or document it.
@@ -45,7 +46,14 @@ The same product on another protocol is a sibling plugin (`.../snmp/` next to `.
 
 ## Compatibility
 
-Renaming a metric, a `nlabel`, a label, an instance, an option or a mode, adding `force_new_perfdata` to an existing mode, or changing a default breaks deployed services (graph history, Plugin Pack macros). Avoid it; otherwise tick "Breaking change" in the PR and describe the impact.
+Renaming a metric, a `nlabel`, a label, an instance, an option or a mode, adding `force_new_perfdata` to an existing mode, or changing a default breaks deployed services (graph history, Plugin Pack macros). Avoid it; otherwise tick "Breaking change" in the PR and describe the impact. Existing modes without `force_new_perfdata` publish legacy names (`label` plus `_<instance>`) on purpose, for that reason: they are not a model for new code, and are not converted in passing.
+
+## Guides
+
+- [Counter template](../doc/perl/guide/counter-template.md): blocks, counters, threshold options, deltas.
+- [Hardware template](../doc/perl/guide/hardware-template.md): components, status tables, numeric thresholds.
+- [Metrics](../doc/perl/guide/metrics.md): `nlabel` names, units, instances.
+- [Discovery](../doc/perl/guide/discovery.md): service discovery in the mode, host discovery mode.
 
 ## Reference implementations
 

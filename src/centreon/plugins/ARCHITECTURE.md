@@ -38,6 +38,13 @@ Sequence diagram of a full run: [doc/en/developer/sequence_diagram.mmd](../../..
 | `passwordmgr/` | Password managers (`--pass-manager`). |
 | `alternative/` | Option parser used inside fatpacked scripts. |
 
+## Guides
+
+- [Counter template](../../../doc/perl/guide/counter-template.md): how `templates/counter.pm` and `values.pm` evaluate a mode.
+- [Hardware template](../../../doc/perl/guide/hardware-template.md): how `templates/hardware.pm` runs the components.
+- [Metrics](../../../doc/perl/guide/metrics.md): how `output.pm` names the perfdata.
+- [Discovery](../../../doc/perl/guide/discovery.md): how the base classes call `disco_format` and `disco_show`.
+
 ## Rules
 
 - Every plugin package embeds a fixed list of these files by default; any other file used must be listed in the package's `files` (see [packaging](../../../packaging/ARCHITECTURE.md)).

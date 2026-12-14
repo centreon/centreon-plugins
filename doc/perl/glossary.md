@@ -21,12 +21,15 @@ The terms of the Perl plugins, for anyone reading or writing the code and its do
 | Counter template | `centreon::plugins::templates::counter`, base class of modern modes: blocks of counters filled by `manage_selection`. | [`templates/counter.pm`](../../src/centreon/plugins/templates/counter.pm) |
 | Hardware template | `centreon::plugins::templates::hardware`, base class of checks over several hardware components (fans, power supplies, sensors). | [`templates/hardware.pm`](../../src/centreon/plugins/templates/hardware.pm) |
 | Component | One kind of hardware element checked by a hardware template mode; one file under `mode/components/`. | [`templates/hardware.pm`](../../src/centreon/plugins/templates/hardware.pm) |
+| Status table | `thresholds` of a hardware template mode: per label, an ordered list of regexps mapping a component state to a status; `--threshold-overload` overrides it. | [hardware template](guide/hardware-template.md#status-tables) |
 | Block | A group of counters in `maps_counters_type`: global (`COUNTER_TYPE_GLOBAL`), per instance (`COUNTER_TYPE_INSTANCE`), or instances with sub-blocks (`COUNTER_TYPE_MULTIPLE`). | [`constants.pm`](../../src/centreon/plugins/constants.pm) |
 | Instance | One monitored object of a block (a disk, a job, an interface), named in the output and in its perfdata. | [`templates/counter.pm`](../../src/centreon/plugins/templates/counter.pm) |
 | Counter | One value of a block, with its output template, thresholds and perfdata. | [`values.pm`](../../src/centreon/plugins/values.pm) |
 | Status counter | Counter of kind `COUNTER_KIND_TEXT` evaluated by an expression (`%{status} eq "failed"`); no perfdata. | [`templates/catalog_functions.pm`](../../src/centreon/plugins/templates/catalog_functions.pm) |
 | Label | Kebab-case name of a counter, used in its threshold options (`--warning-<label>`) and in `--filter-counters`. | [src/ARCHITECTURE.md](../../src/ARCHITECTURE.md#a-new-mode) |
 | nlabel | Dotted lowercase metric name ending with the unit (`disk.space.usage.bytes`), published when `force_new_perfdata` is set. | [src/ARCHITECTURE.md](../../src/ARCHITECTURE.md#a-new-mode) |
+| Sub-instance | Second level of an instance, for an object with counters under a parent: `<instance>~<sub-instance>#<nlabel>`. | [metrics](guide/metrics.md#instances) |
+| New perfdata format | Perfdata named by `nlabel`, switched on by `force_new_perfdata => 1` in the mode's `new`; without it, the legacy `label` plus `_<instance>`. | [metrics](guide/metrics.md#new-format) |
 | Perfdata | Performance data appended to the output: `'<instance>#<nlabel>'=<value><unit>;<warning>;<critical>;<min>;<max>`. | [`output.pm`](../../src/centreon/plugins/output.pm) |
 | Threshold | Range that turns a value into WARNING or CRITICAL (`10`, `10:`, `~:10`, `@10:20`); a default threshold is set in the counter (`critical_default`). | [`perfdata.pm`](../../src/centreon/plugins/perfdata.pm) |
 | `diff`, `per_second` | Counter computed from the previous run: the difference, or the difference divided by the elapsed time. Needs a statefile. | [`values.pm`](../../src/centreon/plugins/values.pm) |
