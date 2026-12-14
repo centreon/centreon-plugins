@@ -39,39 +39,36 @@ jobs:
       matrix:
         include:
           - package_extension: rpm
-            image: packaging-plugins-java-alma8
+            image: packaging-java:alma8
             distrib: el8
             java_major_version: "17"
           - package_extension: rpm
-            image: packaging-plugins-java-alma9
+            image: packaging-java:alma9
             distrib: el9
             java_major_version: "17"
           - package_extension: rpm
-            image: packaging-plugins-java-alma10
+            image: packaging-java:alma10
             distrib: el10
             java_major_version: "21"
           - package_extension: deb
-            image: packaging-plugins-java-bookworm
+            image: packaging-java:bookworm
             distrib: bookworm
             java_major_version: "17"
           - package_extension: deb
-            image: packaging-plugins-java-trixie
+            image: packaging-java:trixie
             distrib: trixie
             java_major_version: "21"
           - package_extension: deb
-            image: packaging-plugins-java-jammy
+            image: packaging-java:jammy
             distrib: jammy
             java_major_version: "17"
           - package_extension: deb
-            image: packaging-plugins-java-noble
+            image: packaging-java:noble
             distrib: noble
             java_major_version: "17"
 
     container:
-      image: ${{ vars.DOCKER_INTERNAL_REGISTRY_URL }}/${{ matrix.image }}
-      credentials:
-        username: ${{ secrets.HARBOR_CENTREON_PULL_USERNAME }}
-        password: ${{ secrets.HARBOR_CENTREON_PULL_TOKEN }}
+      image: ghcr.io/${{ github.repository }}/${{ matrix.image }}
 
     name: package ${{ matrix.distrib }}
 
