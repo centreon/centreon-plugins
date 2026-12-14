@@ -50,6 +50,7 @@ The terms of the Perl plugins, for anyone reading or writing the code and its do
 | Robot suite | A `.robot` file under `tests/` that runs a mode and compares its exact output. | [tests/ARCHITECTURE.md](../../tests/ARCHITECTURE.md#robot-files) |
 | Mock | Simulated system answering a test: snmpsim serving a `.snmpwalk` file, or Mockoon serving a `.mockoon.json` file. | [tests/ARCHITECTURE.md](../../tests/ARCHITECTURE.md#mocks) |
 | Walk | Dump of an SNMP agent (`.snmpwalk`), reduced and anonymized for tests. | [tests/ARCHITECTURE.md](../../tests/ARCHITECTURE.md#mocks) |
+| Stopwords | `tests/resources/spellcheck/stopwords.txt`: words the POD spellcheck accepts besides the English dictionary (product names, acronyms). | [help (POD)](guide/help-pod.md#spellcheck) |
 | `notauto` | Robot tag of a test that needs real infrastructure; excluded by the CI. | [tests/ARCHITECTURE.md](../../tests/ARCHITECTURE.md#robot-files) |
 | Centreon Connector | Persistent process that runs many plugin calls without reloading Perl; used by the tests against a packaged plugin. Not the product connector. | [`tests/resources/connector.py`](../../tests/resources/connector.py) |
 
@@ -61,4 +62,5 @@ The terms of the Perl plugins, for anyone reading or writing the code and its do
 | Packaging folder | `packaging/centreon-plugin-<Category>-<Vendor>-<Product>-<Protocol>/`: the definition of one package. | [packaging/ARCHITECTURE.md](../../packaging/ARCHITECTURE.md#naming) |
 | `files` | List in `pkg.json` of the `src/` paths embedded in the package; also selects the tests the CI runs. | [packaging/ARCHITECTURE.md](../../packaging/ARCHITECTURE.md#files-is-the-only-source-of-truth) |
 | Fatpack | The single packaged script built from `files` and the framework's common files. | [packaging/ARCHITECTURE.md](../../packaging/ARCHITECTURE.md#build) |
+| Breaking change | A change that alters a deployed service: a renamed option, metric or instance, a new default. Ticked in the PR template. | [compatibility](guide/compatibility.md) |
 | Plugin Pack | Monitoring configuration (commands, service and host templates, discovery rules) built on a plugin, maintained outside this repository. | [packaging/ARCHITECTURE.md](../../packaging/ARCHITECTURE.md#a-package-folder) |

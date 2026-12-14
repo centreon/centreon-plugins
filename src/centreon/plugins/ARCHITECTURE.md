@@ -44,6 +44,7 @@ Sequence diagram of a full run: [doc/en/developer/sequence_diagram.mmd](../../..
 - [Hardware template](../../../doc/perl/guide/hardware-template.md): how `templates/hardware.pm` runs the components.
 - [Metrics](../../../doc/perl/guide/metrics.md): how `output.pm` names the perfdata.
 - [Discovery](../../../doc/perl/guide/discovery.md): how the base classes call `disco_format` and `disco_show`.
+- [Options and filters](../../../doc/perl/guide/options-and-filters.md): how `options.pm` validates and `is_excluded` filters.
 
 ## Rules
 

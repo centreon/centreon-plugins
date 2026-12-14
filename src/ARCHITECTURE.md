@@ -46,7 +46,7 @@ The same product on another protocol is a sibling plugin (`.../snmp/` next to `.
 
 ## Compatibility
 
-Renaming a metric, a `nlabel`, a label, an instance, an option or a mode, adding `force_new_perfdata` to an existing mode, or changing a default breaks deployed services (graph history, Plugin Pack macros). Avoid it; otherwise tick "Breaking change" in the PR and describe the impact. Existing modes without `force_new_perfdata` publish legacy names (`label` plus `_<instance>`) on purpose, for that reason: they are not a model for new code, and are not converted in passing.
+Renaming a metric, a `nlabel`, a label, an instance, an option or a mode, adding `force_new_perfdata` to an existing mode, or changing a default breaks deployed services (graph history, Plugin Pack macros). Avoid it; otherwise tick "Breaking change" in the PR and describe the impact. Existing modes without `force_new_perfdata` publish legacy names (`label` plus `_<instance>`) on purpose, for that reason: they are not a model for new code, and are not converted in passing. How to change without breaking: [compatibility](../doc/perl/guide/compatibility.md).
 
 ## Guides
 
@@ -54,6 +54,9 @@ Renaming a metric, a `nlabel`, a label, an instance, an option or a mode, adding
 - [Hardware template](../doc/perl/guide/hardware-template.md): components, status tables, numeric thresholds.
 - [Metrics](../doc/perl/guide/metrics.md): `nlabel` names, units, instances.
 - [Discovery](../doc/perl/guide/discovery.md): service discovery in the mode, host discovery mode.
+- [Options and filters](../doc/perl/guide/options-and-filters.md): declaration, declarative validation, `--include-*`/`--exclude-*`.
+- [Help (POD)](../doc/perl/guide/help-pod.md): structure and wording of the help, spellcheck.
+- [Compatibility](../doc/perl/guide/compatibility.md): changing a released plugin, shared code, breaking changes.
 
 ## Reference implementations
 
@@ -62,7 +65,7 @@ Renaming a metric, a `nlabel`, a label, an instance, an option or a mode, adding
 | HTTP API plugin | [`cloud/zscaler/ztb/restapi/plugin.pm`](cloud/zscaler/ztb/restapi/plugin.pm) |
 | Custom API with declarative options, token cache, pagination | [`apps/backup/veeam/vbr/restapi/custom/api.pm`](apps/backup/veeam/vbr/restapi/custom/api.pm) |
 | Simple global mode | [`cloud/zscaler/ztb/restapi/mode/gatewaycpu.pm`](cloud/zscaler/ztb/restapi/mode/gatewaycpu.pm) |
-| Instances with status, metrics, filters, discovery | [`apps/backup/veeam/vone/restapi/mode/jobs.pm`](apps/backup/veeam/vone/restapi/mode/jobs.pm) |
+| Instances with status, metrics, filters, discovery | [`apps/backup/veeam/vbr/restapi/mode/jobs.pm`](apps/backup/veeam/vbr/restapi/mode/jobs.pm) |
 | Rates computed from the previous run (`closure_custom_calc` on statefile data) | [`cloud/zscaler/ztb/restapi/mode/gatewayinterfaces.pm`](cloud/zscaler/ztb/restapi/mode/gatewayinterfaces.pm) |
 | SNMP plugin reusing `snmp_standard` modes | [`network/waystream/snmp/plugin.pm`](network/waystream/snmp/plugin.pm) |
 | SNMP table with index cache, discovery, `per_second` | [`os/f5os/snmp/mode/disks.pm`](os/f5os/snmp/mode/disks.pm) |

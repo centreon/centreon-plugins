@@ -45,5 +45,5 @@ Many plugins still expose discovery through separate `list-<objects>` modes. The
 
 ## Reference implementations
 
-- Service discovery: [veeam vone jobs](../../../src/apps/backup/veeam/vone/restapi/mode/jobs.pm) (API), [f5os disks](../../../src/os/f5os/snmp/mode/disks.pm) (SNMP, flat name of an object under a parent).
+- Service discovery: [veeam vbr jobs](../../../src/apps/backup/veeam/vbr/restapi/mode/jobs.pm) (API), [f5os disks](../../../src/os/f5os/snmp/mode/disks.pm) (SNMP, flat name of an object under a parent).
 - Host discovery: [paloalto api discovery](../../../src/network/paloalto/api/mode/discovery.pm).
