@@ -308,8 +308,8 @@ impl Override {
         Override::element(level, suffix, value)
     }
 
-    /// Builds the override of a `--<field>-<id>` argument, such as `--uom-<id>`,
-    /// `--name-<id>`, `--min-<id>` or `--max-<id>`: the field `field` of the metric
+    /// Builds the override of a `--<field>-<id>` argument, such as `--value-<id>`,
+    /// `--uom-<id>`, `--name-<id>`, `--min-<id>` or `--max-<id>`: the field `field` of the metric
     /// or aggregation whose threshold suffix is `id`.
     ///
     /// # Errors
@@ -1234,6 +1234,27 @@ mod tests {
         assert!(Override::element("uom", "seconds", "k Wh").is_err());
         assert!(Override::element("name", "seconds", "a b").is_err());
         assert!(Override::element("prefix", "seconds", "a").is_err());
+    }
+
+    #[test]
+    fn the_expression_of_an_element_has_a_shortcut() {
+        let mut document = collection();
+        let applied = apply_one(
+            &mut document,
+            Override::element("value", "seconds", "{uptime} / 10"),
+        )
+        .unwrap();
+        assert_eq!(
+            applied,
+            vec![r#"compute.aggregations[seconds].value = "{uptime} / 10""#]
+        );
+        assert_eq!(
+            document["compute"]["aggregations"][0]["value"],
+            "{uptime} / 10"
+        );
+
+        assert!(Override::element("value", "seconds", "{uptime} /").is_err());
+        assert!(Override::element("value", "seconds", "").unwrap().is_none());
     }
 
     #[test]

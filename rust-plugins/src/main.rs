@@ -238,6 +238,9 @@ fn snmp_plugin() -> Result<(), Error> {
                         println!(
                             "  --critical-<SUFFIX> <VALUE>      Critical threshold of the metric with this threshold suffix"
                         );
+                        println!(
+                            "  --value-<SUFFIX> <EXPRESSION>    Expression computing the metric (e.g. '{{query}} / 10')"
+                        );
                         println!("  --uom-<SUFFIX> <UOM>             Unit of the metric");
                         println!(
                             "  --name-<SUFFIX> <NAME>           New name of the metric, in its perfdata"
@@ -323,7 +326,7 @@ fn snmp_plugin() -> Result<(), Error> {
                             );
                         }
                         Arg::Long(name)
-                            if ["uom-", "name-", "min-", "max-"]
+                            if ["value-", "uom-", "name-", "min-", "max-"]
                                 .iter()
                                 .any(|prefix| name.starts_with(prefix)) =>
                         {

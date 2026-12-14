@@ -153,12 +153,13 @@ Metrics and aggregations are designated by their `threshold-suffix`, SNMP querie
 | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `--warning-<suffix>`, `--critical-<suffix>` | thresholds of a metric or an aggregation                                                   |
 | `--uom-<suffix>`                            | its unit                                                                                   |
+| `--value-<suffix>`                          | the expression computing it, such as `--value-metric='{query} / 10'`                       |
 | `--min-<suffix>`, `--max-<suffix>`          | the bounds of its perfdata                                                                 |
 | `--name-<suffix>`                           | the name of its perfdata                                                                   |
 | `--oid-<name>`                              | the OID of an SNMP query                                                                   |
 | `--output-<field>`                          | a text of the output, such as `--output-ok`, `--output-critical` or `--output-detail-ok`   |
 | `--set <path>=<value>`                      | any of these fields, by its path in the collection: `--set 'compute.metrics[bytes].uom=B'` |
-| `--set compute.<array>[<suffix>].value=...` | the expression computing a metric or an aggregation, or its `min_expr` / `max_expr`        |
+| `--set compute.<array>[<suffix>].min_expr=` | the expression computing a bound of its perfdata, or `max_expr`                            |
 
 `--help` lists the paths accepted by `--set`.
 
