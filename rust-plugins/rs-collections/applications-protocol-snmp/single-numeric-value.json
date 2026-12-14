@@ -15,12 +15,12 @@
       {
         "name": "value",
         "value": "{query}",
-        "threshold-suffix": "value"
+        "threshold-suffix": "metric"
       }
     ],
     "aggregations": []
   },
   "output": {
-    "ok": "OK: current value is {query}"
+    "ok": "OK: current value is {metrics.value}"
   }
 }

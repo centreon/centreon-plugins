@@ -134,16 +134,17 @@ A collection can be adapted for a single run without editing its file. A single 
 collection can thus serve many services, each command passing its own OID, unit, output or
 thresholds, typically from service macros. For example, the generic collection
 `applications-protocol-snmp/single-numeric-value.json` reads one value, as the Perl
-`numeric-value` mode does (by default `sysUpTime`, `.1.3.6.1.2.1.1.3.0`):
+`numeric-value` mode does (by default `sysUpTime`, `.1.3.6.1.2.1.1.3.0`). Its SNMP query is named
+`query`, and its metric is named `value`, with the threshold suffix `metric`:
 
 ```bash
 centreon-plugin-rust-snmp -H 10.0.0.1 -c my-snmp-community \
     --json /usr/lib/centreon/plugins/rs-collections/applications-protocol-snmp/single-numeric-value.json \
     --oid-query=.1.3.6.1.4.1.4555.10.20.12.1.30000.27.1 \
-    --output-ok='OK: {query} kWh' \
-    --uom-value=kWh \
-    --name-value=power.energy.kilowatthour \
-    --warning-value=1000
+    --output-ok='OK: {metrics.value} kWh' \
+    --uom-metric=kWh \
+    --name-metric=power.energy.kilowatthour \
+    --warning-metric=1000
 ```
 
 Metrics and aggregations are designated by their `threshold-suffix`, SNMP queries by their
@@ -152,8 +153,8 @@ Metrics and aggregations are designated by their `threshold-suffix`, SNMP querie
 | Option                                      | Changes                                                                                    |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | `--warning-<suffix>`, `--critical-<suffix>` | thresholds of a metric or an aggregation                                                   |
-| `--uom-<suffix>`                            | its unit                                                                                   |
 | `--value-<suffix>`                          | the expression computing it, such as `--value-metric='{query} / 10'`                       |
+| `--uom-<suffix>`                            | its unit                                                                                   |
 | `--min-<suffix>`, `--max-<suffix>`          | the bounds of its perfdata                                                                 |
 | `--name-<suffix>`                           | the name of its perfdata                                                                   |
 | `--oid-<name>`                              | the OID of an SNMP query                                                                   |
@@ -166,11 +167,11 @@ Metrics and aggregations are designated by their `threshold-suffix`, SNMP querie
 - An empty value changes nothing, so that a command can pass a macro left empty.
 - Renaming a metric only changes the name of its perfdata: the other options keep designating it
   by its suffix, and the output keeps referring to it by the name of the collection. A command
-  can thus offer `--name-value=$_SERVICEPERFNAME$ --uom-value=$_SERVICEUOM$` whether the name is
+  can thus offer `--name-metric=$_SERVICEPERFNAME$ --uom-metric=$_SERVICEUOM$` whether the name is
   overridden or not. A name already used by another perfdata is refused.
 - When an option is given several times, the last one wins.
 - The computation can be changed too, for example to convert a value:
-  `--set 'compute.metrics[value].value={query} / 1000'`. Renaming its perfdata with
+  `--value-metric='{query} / 1000'`. Renaming its perfdata with
   `--name-<suffix>` then keeps it apart from the values of the collection in the graphs.
 - Values are checked: units, names, numbers, thresholds, OIDs and expressions must be valid,
   expressions are limited to 512 characters and their macros must exist, and output texts cannot
@@ -180,16 +181,24 @@ Metrics and aggregations are designated by their `threshold-suffix`, SNMP querie
 - `--check-format` and `--list-counters` display the changes applied.
 
 Since an empty value changes nothing, a generic service template can pass every field as a service
-macro, and each service fills in only the ones it needs:
+macro, and each service fills in only the ones it needs. For example, with the host template of the
+`applications-protocol-snmp-rs` pack, whose `$_HOSTSNMP_EXTRA_OPTIONS$` holds the options of the
+Rust plugin, such as `--port`:
 
 ```bash
-$CENTREONPLUGINS$/centreon-plugin-rust-snmp --hostname='$HOSTADDRESS$' \
-    --snmp-version='$_HOSTSNMPVERSION$' --snmp-community='$_HOSTSNMPCOMMUNITY$' \
-    --json='$CENTREONPLUGINS$/rs-collections/applications-protocol-snmp/single-numeric-value.json' \
-    --oid-query='$_SERVICEOID$' --name-value='$_SERVICEPERFDATANAME$' \
-    --uom-value='$_SERVICEPERFDATAUNIT$' --warning-value='$_SERVICEWARNING$' \
-    --critical-value='$_SERVICECRITICAL$' --output-ok='$_SERVICEOUTPUTOK$' $_SERVICEEXTRAOPTIONS$
+$CENTREONPLUGINS$/centreon-plugin-rust-snmp -H '$HOSTADDRESS$' -c '$_HOSTSNMPCOMMUNITY$' \
+    -v '$_HOSTSNMPVERSION$' $_HOSTSNMP_EXTRA_OPTIONS$ \
+    --json '$CENTREONPLUGINS$/rs-collections/applications-protocol-snmp/single-numeric-value.json' \
+    --oid-query='$_SERVICEOID$' --value-metric='$_SERVICEEXPRESSION$' \
+    --name-metric='$_SERVICEPERFDATA_NAME$' --uom-metric='$_SERVICEPERFDATA_UNIT$' \
+    --warning-metric='$_SERVICEWARNING$' --critical-metric='$_SERVICECRITICAL$' \
+    --output-ok='$_SERVICEOUTPUT_OK$' $_SERVICEEXTRA_OPTIONS$
 ```
+
+`$_SERVICEEXPRESSION$` computes the value from the raw one, `{query}`: for example, `{query} / 10`
+divides it by ten. Thresholds, perfdata and the default message apply to the computed value. A
+message of its own, in `$_SERVICEOUTPUT_OK$`, refers to it as `{metrics.value}`:
+`OK: {metrics.value} kWh`.
 
 # Development
 
