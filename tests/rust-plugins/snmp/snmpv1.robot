@@ -48,9 +48,9 @@ snmpv1-uptime ${tc}
     ...    2
     ...    --snmp-version=v1
     ...    3
-    ...    --snmp-version=1 --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=centreon-auth-key --privprotocol=AES --privpassphrase=centreon-priv-key --contextname=${COMMUNITY}
+    ...    --snmp-version=1 --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=centreon-auth-key --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase=centreon-priv-key --snmpv3-context-name=${COMMUNITY}
     ...    4
-    ...    --snmp-version=1 --authprotocol=FOO --authpassphrase=short --privprotocol=3DES --privpassphrase=short --securityengineid=nothex --contextengineid=nothex --contextname=does/not/exist
+    ...    --snmp-version=1 --snmpv3-auth-protocol=FOO --snmpv3-auth-passphrase=short --snmpv3-priv-protocol=3DES --snmpv3-priv-passphrase=short --snmpv3-security-engine-id=nothex --snmpv3-context-engine-id=nothex --snmpv3-context-name=does/not/exist
 
 snmpv1-same-as-v2c ${tc}
     [Tags]    centreon-plugin-rust-snmp    snmpv1

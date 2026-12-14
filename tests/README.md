@@ -42,7 +42,8 @@ sudo snmpsim-command-responder --v3-engine-id=80001f88804345454e5452454f4e --log
 SNMPv3 privacy needs the `cryptography` Python package next to snmpsim (`pip install cryptography`):
 without it, every authPriv request fails with a decryption error. The args file is split on whitespace
 and cannot hold comments. With SNMPv3, snmpsim selects the data file from the context name
-(`--contextname` option of the plugins) instead of the community.
+(`--contextname` option of the Perl plugins, `--snmpv3-context-name` of the Rust one) instead of the
+community.
 
 test should be run with the "robot" binary, indicating the path to the test file to run. 
 robot consider every file with .robot extension and try to execute every test case in it. 

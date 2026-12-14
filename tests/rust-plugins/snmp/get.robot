@@ -19,7 +19,7 @@ ${TEST_COLLECTIONS}     ${CURDIR}${/}collections
 ${LINUX}                os/linux/snmp/linux
 ${CMD}                  ${CENTREON_PLUGIN_RUST_SNMP} --hostname=${HOSTNAME} --port=${SNMPPORT}
 ${V2C}                  --snmp-version=2c --snmp-community=
-${V3}                   --snmp-version=3 --snmp-username=noauthnopriv --contextname=
+${V3}                   --snmp-version=3 --snmpv3-username=noauthnopriv --snmpv3-context-name=
 
 
 *** Test Cases ***

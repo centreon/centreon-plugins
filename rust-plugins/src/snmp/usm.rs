@@ -88,7 +88,7 @@ pub enum AuthProtocol {
 }
 
 impl AuthProtocol {
-    /// Parses the value of `--authprotocol`, case insensitive, as the Perl plugins do.
+    /// Parses the value of `--snmpv3-auth-protocol`, case insensitive, as the Perl plugins do.
     pub fn parse(name: &str) -> Result<AuthProtocol> {
         match name.to_ascii_uppercase().as_str() {
             "MD5" => Ok(AuthProtocol::Md5),
@@ -215,7 +215,7 @@ pub enum PrivProtocol {
 }
 
 impl PrivProtocol {
-    /// Parses the value of `--privprotocol`, case insensitive, with the names of the Perl
+    /// Parses the value of `--snmpv3-priv-protocol`, case insensitive, with the names of the Perl
     /// plugins.
     pub fn parse(name: &str) -> Result<PrivProtocol> {
         match name.to_ascii_uppercase().as_str() {
@@ -382,40 +382,40 @@ impl UsmUser {
             Some(name) if !name.is_empty() => name.to_string(),
             _ => {
                 return Err(UsmUsage {
-                    message: "SNMP version 3 requires a security name: use --snmp-username"
+                    message: "SNMP version 3 requires a security name: use --snmpv3-username"
                         .to_string(),
                 });
             }
         };
         let auth = secret(
-            "authprotocol",
+            "snmpv3-auth-protocol",
             options.auth_protocol.as_ref(),
-            "authpassphrase",
+            "snmpv3-auth-passphrase",
             options.auth_passphrase.as_ref(),
             AuthProtocol::parse,
         )?;
         let privacy = secret(
-            "privprotocol",
+            "snmpv3-priv-protocol",
             options.priv_protocol.as_ref(),
-            "privpassphrase",
+            "snmpv3-priv-passphrase",
             options.priv_passphrase.as_ref(),
             PrivProtocol::parse,
         )?;
         if privacy.is_some() && auth.is_none() {
             return Err(UsmUsage {
-                message: "privacy requires authentication: add --authprotocol and --authpassphrase"
+                message: "privacy requires authentication: add --snmpv3-auth-protocol and --snmpv3-auth-passphrase"
                     .to_string(),
             });
         }
         let context_engine_id = options
             .context_engine_id
             .as_deref()
-            .map(|id| parse_engine_id("contextengineid", id))
+            .map(|id| parse_engine_id("snmpv3-context-engine-id", id))
             .transpose()?;
         let security_engine_id = options
             .security_engine_id
             .as_deref()
-            .map(|id| parse_engine_id("securityengineid", id))
+            .map(|id| parse_engine_id("snmpv3-security-engine-id", id))
             .transpose()?;
         Ok(UsmUser {
             name,
@@ -667,16 +667,16 @@ impl UsmStat {
     fn reason(self) -> &'static str {
         match self {
             UsmStat::UnsupportedSecLevels => {
-                "unsupported security level (check --authprotocol and --privprotocol against the security level of the user)"
+                "unsupported security level (check --snmpv3-auth-protocol and --snmpv3-priv-protocol against the security level of the user)"
             }
             UsmStat::NotInTimeWindows => "the message is not in the time window of the agent",
-            UsmStat::UnknownUserNames => "unknown user name (check --snmp-username)",
-            UsmStat::UnknownEngineIds => "unknown engine ID (check --securityengineid)",
+            UsmStat::UnknownUserNames => "unknown user name (check --snmpv3-username)",
+            UsmStat::UnknownEngineIds => "unknown engine ID (check --snmpv3-security-engine-id)",
             UsmStat::WrongDigests => {
-                "authentication failure (check --authprotocol and --authpassphrase)"
+                "authentication failure (check --snmpv3-auth-protocol and --snmpv3-auth-passphrase)"
             }
             UsmStat::DecryptionErrors => {
-                "decryption error (check --privprotocol and --privpassphrase)"
+                "decryption error (check --snmpv3-priv-protocol and --snmpv3-priv-passphrase)"
             }
         }
     }
@@ -690,15 +690,15 @@ fn other_report_reason(oid: &str) -> String {
         ("1.3.6.1.6.3.11.2.1.2.", "invalid message"),
         (
             "1.3.6.1.6.3.11.2.1.3.",
-            "no application for the context engine ID (check --contextengineid)",
+            "no application for the context engine ID (check --snmpv3-context-engine-id)",
         ),
         (
             "1.3.6.1.6.3.12.1.4.",
-            "unavailable context (check --contextname)",
+            "unavailable context (check --snmpv3-context-name)",
         ),
         (
             "1.3.6.1.6.3.12.1.5.",
-            "unknown context (check --contextname)",
+            "unknown context (check --snmpv3-context-name)",
         ),
     ];
     let oid = oid.trim_start_matches('.');
@@ -1081,7 +1081,7 @@ impl V3Session {
                 // The DES padding follows the scoped PDU
                 rasn::ber::decode_with_remainder::<ScopedPdu>(&plaintext)
                     .map_err(|_| UsmFailure {
-                        reason: "decryption error: the response cannot be decrypted (check --privprotocol and --privpassphrase)"
+                        reason: "decryption error: the response cannot be decrypted (check --snmpv3-priv-protocol and --snmpv3-priv-passphrase)"
                             .to_string(),
                     })?
                     .0
@@ -1277,7 +1277,7 @@ mod tests {
         let message =
             |options: UsmOptions| UsmUser::from_options(&options).unwrap_err().to_string();
 
-        assert!(message(UsmOptions::default()).contains("--snmp-username"));
+        assert!(message(UsmOptions::default()).contains("--snmpv3-username"));
         assert!(message(with_priv(options("u"), "AES")).contains("requires authentication"));
         assert!(message(with_auth(options("u"), "FOO")).contains("authentication protocol 'FOO'"));
 
@@ -1289,11 +1289,11 @@ mod tests {
 
         let mut alone = options("u");
         alone.auth_protocol = Some("SHA".to_string());
-        assert!(message(alone).contains("requires --authpassphrase"));
+        assert!(message(alone).contains("requires --snmpv3-auth-passphrase"));
 
         let mut bad_id = options("u");
         bad_id.security_engine_id = Some("0x80zz".to_string());
-        assert!(message(bad_id).contains("--securityengineid"));
+        assert!(message(bad_id).contains("--snmpv3-security-engine-id"));
 
         let mut good_id = options("u");
         good_id.context_engine_id = Some("0x80001F88".to_string());
@@ -1329,7 +1329,9 @@ mod tests {
         );
         assert_eq!(UsmStat::from_oid("1.3.6.1.6.3.15.1.1.50.0"), None);
         assert_eq!(UsmStat::from_oid("1.3.6.1.2.1.1.1.0"), None);
-        assert!(other_report_reason("1.3.6.1.6.3.11.2.1.3.0").contains("--contextengineid"));
+        assert!(
+            other_report_reason("1.3.6.1.6.3.11.2.1.3.0").contains("--snmpv3-context-engine-id")
+        );
         assert!(other_report_reason("1.3.6.1.6.3.12.1.5.0").contains("unknown context"));
         assert_eq!(
             other_report_reason("1.3.6.1.4.1.1.0"),

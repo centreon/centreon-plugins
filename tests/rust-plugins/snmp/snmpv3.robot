@@ -42,8 +42,8 @@ snmpv3-noauthnopriv
     [Tags]    centreon-plugin-rust-snmp    snmpv3    noauthnopriv
     ${command}    Catenate
     ...    ${CMD}
-    ...    --snmp-username=noauthnopriv
-    ...    --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=noauthnopriv
+    ...    --snmpv3-context-name=${V3_CONTEXT}
 
     Ctn Run Command Without Connector And Check Result As Strings    ${command}    ${UPTIME_OK}
 
@@ -51,10 +51,10 @@ snmpv3-authnopriv ${tc}
     [Tags]    centreon-plugin-rust-snmp    snmpv3    authnopriv
     ${command}    Catenate
     ...    ${CMD}
-    ...    --snmp-username=authnopriv-${user_suffix}
-    ...    --authprotocol=${authprotocol}
-    ...    --authpassphrase=${V3_AUTH_KEY}
-    ...    --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authnopriv-${user_suffix}
+    ...    --snmpv3-auth-protocol=${authprotocol}
+    ...    --snmpv3-auth-passphrase=${V3_AUTH_KEY}
+    ...    --snmpv3-context-name=${V3_CONTEXT}
 
     Ctn Run Command Without Connector And Check Result As Strings    ${command}    ${UPTIME_OK}
 
@@ -70,12 +70,12 @@ snmpv3-authpriv ${tc}
     [Tags]    centreon-plugin-rust-snmp    snmpv3    authpriv
     ${command}    Catenate
     ...    ${CMD}
-    ...    --snmp-username=authpriv-${user_suffix}
-    ...    --authprotocol=${authprotocol}
-    ...    --authpassphrase=${V3_AUTH_KEY}
-    ...    --privprotocol=${privprotocol}
-    ...    --privpassphrase=${V3_PRIV_KEY}
-    ...    --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-${user_suffix}
+    ...    --snmpv3-auth-protocol=${authprotocol}
+    ...    --snmpv3-auth-passphrase=${V3_AUTH_KEY}
+    ...    --snmpv3-priv-protocol=${privprotocol}
+    ...    --snmpv3-priv-passphrase=${V3_PRIV_KEY}
+    ...    --snmpv3-context-name=${V3_CONTEXT}
 
     Ctn Run Command Without Connector And Check Result As Strings    ${command}    ${UPTIME_OK}
 
@@ -128,12 +128,12 @@ snmpv3-collections ${tc}
     ...    --hostname=${HOSTNAME}
     ...    --port=${SNMPPORT}
     ...    --snmp-version=3
-    ...    --snmp-username=authpriv-sha256-aes256c
-    ...    --authprotocol=SHA256
-    ...    --authpassphrase=${V3_AUTH_KEY}
-    ...    --privprotocol=AES256C
-    ...    --privpassphrase=${V3_PRIV_KEY}
-    ...    --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-sha256-aes256c
+    ...    --snmpv3-auth-protocol=SHA256
+    ...    --snmpv3-auth-passphrase=${V3_AUTH_KEY}
+    ...    --snmpv3-priv-protocol=AES256C
+    ...    --snmpv3-priv-passphrase=${V3_PRIV_KEY}
+    ...    --snmpv3-context-name=${V3_CONTEXT}
     ...    ${extra_options}
 
     Ctn Run Command Without Connector And Check Result As Strings    ${command}    ${expected_result}
@@ -181,17 +181,17 @@ snmpv3-options ${tc}
     ...    options
     ...    --
     ...    1
-    ...    --snmp-version=3 --snmp-username=authpriv-special-chars --authprotocol=SHA256 --authpassphrase='Ce#tre@n!Auth$Key' --privprotocol=AES --privpassphrase='Ce#tre@n!Priv$Key' --contextname=${V3_CONTEXT}
+    ...    --snmp-version=3 --snmpv3-username=authpriv-special-chars --snmpv3-auth-protocol=SHA256 --snmpv3-auth-passphrase='Ce#tre@n!Auth$Key' --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase='Ce#tre@n!Priv$Key' --snmpv3-context-name=${V3_CONTEXT}
     ...    2
-    ...    --snmp-version=3 --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=AES --privpassphrase=${V3_PRIV_KEY} --securityengineid=${V3_ENGINE_ID} --contextname=${V3_CONTEXT}
+    ...    --snmp-version=3 --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase=${V3_PRIV_KEY} --snmpv3-security-engine-id=${V3_ENGINE_ID} --snmpv3-context-name=${V3_CONTEXT}
     ...    3
-    ...    --snmp-version=3 --snmp-username=noauthnopriv --contextengineid=${V3_ENGINE_ID} --contextname=${V3_CONTEXT}
+    ...    --snmp-version=3 --snmpv3-username=noauthnopriv --snmpv3-context-engine-id=${V3_ENGINE_ID} --snmpv3-context-name=${V3_CONTEXT}
     ...    4
-    ...    --snmp-version=2c --snmp-community=${V3_CONTEXT} --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=AES --privpassphrase=${V3_PRIV_KEY}
+    ...    --snmp-version=2c --snmp-community=${V3_CONTEXT} --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase=${V3_PRIV_KEY}
     ...    5
-    ...    --snmp-version=2c --snmp-community=${V3_CONTEXT} --authprotocol=FOO --authpassphrase=short --privprotocol=3DES --privpassphrase=short --securityengineid=nothex --contextengineid=nothex --contextname=does/not/exist
+    ...    --snmp-version=2c --snmp-community=${V3_CONTEXT} --snmpv3-auth-protocol=FOO --snmpv3-auth-passphrase=short --snmpv3-priv-protocol=3DES --snmpv3-priv-passphrase=short --snmpv3-security-engine-id=nothex --snmpv3-context-engine-id=nothex --snmpv3-context-name=does/not/exist
     ...    6
-    ...    --snmp-version=3 --snmp-community=bad-community --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=AES --privpassphrase=${V3_PRIV_KEY} --contextname=${V3_CONTEXT}
+    ...    --snmp-version=3 --snmp-community=bad-community --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase=${V3_PRIV_KEY} --snmpv3-context-name=${V3_CONTEXT}
 
 snmpv3-agent-errors ${tc}
     [Tags]    centreon-plugin-rust-snmp    snmpv3    errors
@@ -213,40 +213,40 @@ snmpv3-agent-errors ${tc}
     ...    expected_regexp
     ...    --
     ...    1
-    ...    --snmp-username=authnopriv-sha --authprotocol=SHA --authpassphrase=wrong-auth-key --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authnopriv-sha --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=wrong-auth-key --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*authentication failure
     ...    2
-    ...    --snmp-username=authnopriv-sha --authprotocol=MD5 --authpassphrase=${V3_AUTH_KEY} --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authnopriv-sha --snmpv3-auth-protocol=MD5 --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*authentication failure
     ...    3
-    ...    --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=AES --privpassphrase=wrong-priv-key --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase=wrong-priv-key --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*decryption error
     ...    4
-    ...    --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=DES --privpassphrase=${V3_PRIV_KEY} --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=DES --snmpv3-priv-passphrase=${V3_PRIV_KEY} --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*decryption error
     ...    5
-    ...    --snmp-username=authpriv-sha-aes256c --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=AES256 --privpassphrase=${V3_PRIV_KEY} --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-sha-aes256c --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=AES256 --snmpv3-priv-passphrase=${V3_PRIV_KEY} --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*decryption error
     ...    6
-    ...    --snmp-username=unknown-user --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=unknown-user --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*unknown user name
     ...    7
-    ...    --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*unsupported security level
     ...    8
-    ...    --snmp-username=authnopriv-sha --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=AES --privpassphrase=${V3_PRIV_KEY} --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authnopriv-sha --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase=${V3_PRIV_KEY} --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*(timeout|no response)
     ...    9
-    ...    --snmp-username=noauthnopriv
+    ...    --snmpv3-username=noauthnopriv
     ...    ^UNKNOWN: .*(timeout|no response)
     ...    10
-    ...    --snmp-username=noauthnopriv --contextname=does/not/exist
+    ...    --snmpv3-username=noauthnopriv --snmpv3-context-name=does/not/exist
     ...    ^UNKNOWN: .*(timeout|no response)
     ...    11
-    ...    --snmp-username=authnopriv-sha --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --securityengineid=80001f8880deadbeef --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authnopriv-sha --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-security-engine-id=80001f8880deadbeef --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*(timeout|no response|unknown engine)
     ...    12
-    ...    --snmp-username=noauthnopriv --contextengineid=80001f8880deadbeef --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=noauthnopriv --snmpv3-context-engine-id=80001f8880deadbeef --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*context engine ID
 
 snmpv3-usage-errors ${tc}
@@ -269,31 +269,31 @@ snmpv3-usage-errors ${tc}
     ...    expected_regexp
     ...    --
     ...    1
-    ...    --contextname=${V3_CONTEXT}
+    ...    --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*(username|security name)
     ...    2
-    ...    --snmp-username=authnopriv-sha --authprotocol=FOO --authpassphrase=${V3_AUTH_KEY} --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authnopriv-sha --snmpv3-auth-protocol=FOO --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*authentication protocol
     ...    3
-    ...    --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=FOO --privpassphrase=${V3_PRIV_KEY} --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=FOO --snmpv3-priv-passphrase=${V3_PRIV_KEY} --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*privacy protocol
     ...    4
-    ...    --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=3DES --privpassphrase=${V3_PRIV_KEY} --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=3DES --snmpv3-priv-passphrase=${V3_PRIV_KEY} --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*privacy protocol
     ...    5
-    ...    --snmp-username=authnopriv-sha --authprotocol=SHA --authpassphrase=short --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authnopriv-sha --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=short --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*passphrase
     ...    6
-    ...    --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=AES --privpassphrase=short --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase=short --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*passphrase
     ...    7
-    ...    --snmp-username=authpriv-sha-aes --privprotocol=AES --privpassphrase=${V3_PRIV_KEY} --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-sha-aes --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase=${V3_PRIV_KEY} --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*auth
     ...    8
-    ...    --snmp-username=authnopriv-sha --authprotocol=SHA --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authnopriv-sha --snmpv3-auth-protocol=SHA --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*passphrase
     ...    9
-    ...    --snmp-username=authpriv-sha-aes --authprotocol=SHA --authpassphrase=${V3_AUTH_KEY} --privprotocol=AES --contextname=${V3_CONTEXT}
+    ...    --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=AES --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*passphrase
     ...    10
     ...    --snmp-version=4 --snmp-community=${V3_CONTEXT}

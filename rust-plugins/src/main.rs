@@ -148,6 +148,40 @@ fn open_session(
     }
 }
 
+/// The SNMPv3 section of the help.
+const SNMPV3_HELP: &str = "
+SNMPv3 OPTIONS:
+  --snmpv3-username <NAME>
+        Security name of the user (required).
+  --snmpv3-auth-protocol <PROTOCOL>
+        Authentication protocol: MD5, SHA, SHA224, SHA256, SHA384 or SHA512.
+        Without it, the requests are neither authenticated nor encrypted.
+  --snmpv3-auth-passphrase <PASSPHRASE>
+        Authentication passphrase, at least 8 characters.
+  --snmpv3-priv-protocol <PROTOCOL>
+        Privacy (encryption) protocol: DES, AES, AES192, AES192C, AES256 or AES256C
+        (AES192/AES256: Blumenthal key extension, AES192C/AES256C: Reeder).
+        Requires the authentication options.
+  --snmpv3-priv-passphrase <PASSPHRASE>
+        Privacy passphrase, at least 8 characters.
+  --snmpv3-context-name <NAME>
+        Context of the data to read, for an agent that holds several of them
+        (e.g. one per VLAN or per virtual instance). Default: empty, the default
+        context of the agent.
+  --snmpv3-security-engine-id <HEX>
+        Engine ID of the agent (its snmpEngineID.0 object, 1.3.6.1.6.3.10.2.1.1.0),
+        in hexadecimal, e.g. 0x80001f8880a1b2c3d4. It identifies the agent, and
+        the authentication and privacy keys are derived from it and the
+        passphrases. By default the plugin discovers it with a first,
+        unauthenticated request: giving it saves that request. A wrong value
+        fails with 'unknown engine ID'.
+  --snmpv3-context-engine-id <HEX>
+        Engine ID of the SNMP entity that holds the data to read, in hexadecimal.
+        Default: the engine ID of the agent, right for a device queried directly.
+        Only needed through an SNMP proxy, which forwards the request to the
+        entity with this engine ID.
+";
+
 fn main() -> Result<(), Error> {
     match std::panic::catch_unwind(snmp_plugin) {
         std::result::Result::Ok(plugin_result) => plugin_result,
@@ -223,28 +257,28 @@ fn snmp_plugin() -> Result<(), Error> {
                     }
                     // The SNMPv3 options are only checked when the version is 3, and never
                     // traced: two of them are passphrases
-                    Long("snmp-username") => {
+                    Long("snmpv3-username") => {
                         usm_options.username = Some(parser.value()?.into_string()?);
                     }
-                    Long("authprotocol") => {
+                    Long("snmpv3-auth-protocol") => {
                         usm_options.auth_protocol = Some(parser.value()?.into_string()?);
                     }
-                    Long("authpassphrase") => {
+                    Long("snmpv3-auth-passphrase") => {
                         usm_options.auth_passphrase = Some(parser.value()?.into_string()?);
                     }
-                    Long("privprotocol") => {
+                    Long("snmpv3-priv-protocol") => {
                         usm_options.priv_protocol = Some(parser.value()?.into_string()?);
                     }
-                    Long("privpassphrase") => {
+                    Long("snmpv3-priv-passphrase") => {
                         usm_options.priv_passphrase = Some(parser.value()?.into_string()?);
                     }
-                    Long("contextname") => {
+                    Long("snmpv3-context-name") => {
                         usm_options.context_name = Some(parser.value()?.into_string()?);
                     }
-                    Long("contextengineid") => {
+                    Long("snmpv3-context-engine-id") => {
                         usm_options.context_engine_id = Some(parser.value()?.into_string()?);
                     }
-                    Long("securityengineid") => {
+                    Long("snmpv3-security-engine-id") => {
                         usm_options.security_engine_id = Some(parser.value()?.into_string()?);
                     }
                     Short('i') | Long("filter-in") => {
@@ -340,32 +374,7 @@ fn snmp_plugin() -> Result<(), Error> {
                             "  -V, --version                    Print the plugin version and the collection format it supports"
                         );
                         println!("  -h, --help                       Print this help message");
-                        println!("\nSNMPv3 OPTIONS (ignored with another version):");
-                        println!("  --snmp-username <NAME>           Security name (required)");
-                        println!(
-                            "  --authprotocol <PROTOCOL>        Authentication protocol: MD5, SHA, SHA224, SHA256, SHA384 or SHA512"
-                        );
-                        println!(
-                            "  --authpassphrase <PASSPHRASE>    Authentication passphrase, at least 8 characters"
-                        );
-                        println!(
-                            "  --privprotocol <PROTOCOL>        Privacy protocol: DES, AES, AES192, AES192C, AES256 or AES256C"
-                        );
-                        println!(
-                            "                                   (AES192/AES256: Blumenthal key extension, AES192C/AES256C: Reeder)"
-                        );
-                        println!(
-                            "  --privpassphrase <PASSPHRASE>    Privacy passphrase, at least 8 characters"
-                        );
-                        println!(
-                            "  --contextname <NAME>             Context name (default: empty)"
-                        );
-                        println!(
-                            "  --contextengineid <HEX>          Context engine ID (default: the engine ID of the agent)"
-                        );
-                        println!(
-                            "  --securityengineid <HEX>         Engine ID of the agent, skips its discovery"
-                        );
+                        print!("{}", SNMPV3_HELP);
                         std::process::exit(0);
                     }
                     Short('V') | Long("version") => {
