@@ -2,21 +2,24 @@ ARG REGISTRY_URL
 
 FROM ${REGISTRY_URL}/ubuntu:jammy
 
-RUN bash -e <<EOF
+# Maven comes from the "maven" build context, filled by the workflow (Pulp, else Maven Central).
+# Local build: --build-context maven=<dir holding apache-maven-<version>-bin.tar.gz>
+ARG MAVEN_VERSION=3.9.16
+ARG MAVEN_SHA512=831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6
+
+RUN --mount=type=bind,from=maven,target=/tmp/maven bash -e <<EOF
 
 apt-get update
 apt-get install -y \
   ca-certificates \
   git \
   openjdk-17-jdk-headless \
-  wget \
   zstd
 
-cd /usr/local/src
-wget https://dlcdn.apache.org/maven/maven-3/3.9.16/binaries/apache-maven-3.9.16-bin.tar.gz
-tar zxf apache-maven-3.9.16-bin.tar.gz
-ln -s /usr/local/src/apache-maven-3.9.16/bin/mvn /usr/bin/mvn
-rm -f apache-maven-3.9.16-bin.tar.gz
+echo "${MAVEN_SHA512}  /tmp/maven/apache-maven-${MAVEN_VERSION}-bin.tar.gz" | sha512sum -c -
+tar -C /usr/local/src -xzf /tmp/maven/apache-maven-${MAVEN_VERSION}-bin.tar.gz
+ln -s /usr/local/src/apache-maven-${MAVEN_VERSION}/bin/mvn /usr/bin/mvn
+mvn -version
 
 echo 'deb [trusted=yes] https://repo.goreleaser.com/apt/ /' | tee /etc/apt/sources.list.d/goreleaser.list
 

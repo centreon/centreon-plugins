@@ -6,6 +6,12 @@ concurrency:
 
 on:
   workflow_dispatch:
+    inputs:
+      image_tag_suffix:
+        description: "Suffix of the packaging-java image tags, e.g. -pr1234 for the images built by a pull request"
+        required: false
+        default: ""
+        type: string
   pull_request:
     paths:
       - 'as400/**'
@@ -68,7 +74,7 @@ jobs:
             java_major_version: "17"
 
     container:
-      image: ghcr.io/${{ github.repository }}/${{ matrix.image }}
+      image: ghcr.io/${{ github.repository }}/${{ matrix.image }}${{ inputs.image_tag_suffix }}
 
     name: package ${{ matrix.distrib }}
 

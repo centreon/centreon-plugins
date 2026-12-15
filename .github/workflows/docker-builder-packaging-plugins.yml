@@ -15,6 +15,10 @@ on:
     paths:
       - ".github/docker/packaging/*"
 
+env:
+  # pull request builds must not overwrite the images consumed by develop
+  IMAGE_TAG_SUFFIX: ${{ github.event_name == 'pull_request' && format('-pr{0}', github.event.pull_request.number) || '' }}
+
 jobs:
   dependency-scan:
     uses: centreon/security-tools/.github/workflows/dependency-analysis.yml@main
@@ -116,6 +120,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
 
     permissions:
+      contents: read
+      id-token: write
       packages: write
 
     steps:
@@ -149,14 +155,63 @@ jobs:
             com.centreon.version=${{ needs.get-environment.outputs.version }}
 
 
+      - name: Read the Maven version from the Dockerfile
+        if: ${{ matrix.image == 'packaging-java' }}
+        id: maven
+        shell: bash
+        env:
+          DOCKERFILE: .github/docker/packaging/Dockerfile.${{ matrix.dockerfile }}
+        run: |
+          VERSION=$(sed -n 's/^ARG MAVEN_VERSION=\([0-9.]*\)$/\1/p' "$DOCKERFILE")
+          SHA512=$(sed -n 's/^ARG MAVEN_SHA512=\([0-9a-f]*\)$/\1/p' "$DOCKERFILE")
+          if [[ -z "$VERSION" || ${#SHA512} -ne 128 ]]; then
+            echo "::error::$DOCKERFILE must set ARG MAVEN_VERSION and ARG MAVEN_SHA512"
+            exit 1
+          fi
+          {
+            echo "version=$VERSION"
+            echo "sha512=$SHA512"
+            echo "file=apache-maven-$VERSION-bin.tar.gz"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download Maven from Pulp
+        if: ${{ matrix.image == 'packaging-java' }}
+        id: maven_pulp
+        uses: centreon/github-actions/pulp/ci-binary@pulp/v1
+        with:
+          path: maven/${{ steps.maven.outputs.version }}/noarch/${{ steps.maven.outputs.file }}
+          checksum: sha512:${{ steps.maven.outputs.sha512 }}
+          destination: ${{ runner.temp }}/maven/${{ steps.maven.outputs.file }}
+          pulp_content_url: ${{ vars.PULP_CONTENT_URL }}
+          audience: ${{ vars.PULP_OIDC_AUDIENCE }}
+
+      - name: Download Maven from Maven Central
+        if: ${{ matrix.image == 'packaging-java' }}
+        shell: bash
+        env:
+          SOURCE: ${{ steps.maven_pulp.outputs.source }}
+          VERSION: ${{ steps.maven.outputs.version }}
+          SHA512: ${{ steps.maven.outputs.sha512 }}
+          FILE: ${{ steps.maven.outputs.file }}
+          DESTINATION: ${{ runner.temp }}/maven
+        run: |
+          if [[ "$SOURCE" != "pulp" ]]; then
+            SOURCE=central
+            curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 -o "$DESTINATION/$FILE" --create-dirs \
+              "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/$VERSION/$FILE"
+          fi
+          echo "$SHA512  $DESTINATION/$FILE" | sha512sum -c -
+          echo "::notice::$FILE source=$SOURCE"
+
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           file: .github/docker/packaging/Dockerfile.${{ matrix.dockerfile }}
           context: .
           build-args: "REGISTRY_URL=${{ vars.DOCKER_PROXY_REGISTRY_URL }}"
+          build-contexts: ${{ matrix.image == 'packaging-java' && format('maven={0}/maven', runner.temp) || '' }}
           pull: true
           outputs: type=image,push=true,oci-mediatypes=true,compression=zstd,compression-level=9,force-compression=true
-          tags: ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ matrix.distrib }}-${{ matrix.arch }}
+          tags: ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ matrix.distrib }}-${{ matrix.arch }}${{ env.IMAGE_TAG_SUFFIX }}
           labels: ${{ steps.meta.outputs.labels }}
 
   compute-merge-matrix:
@@ -213,10 +268,10 @@ jobs:
         run: |
           SOURCE=""
           for arch in ${{ matrix.archs }}; do
-            SOURCE="$SOURCE ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ matrix.distrib }}-$arch"
+            SOURCE="$SOURCE ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ matrix.distrib }}-$arch${IMAGE_TAG_SUFFIX}"
           done
           docker buildx imagetools create \
-            --tag ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ matrix.distrib }} \
+            --tag ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ matrix.distrib }}${IMAGE_TAG_SUFFIX} \
             $SOURCE
 
 
