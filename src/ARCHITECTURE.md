@@ -57,6 +57,8 @@ Renaming a metric, a `nlabel`, a label, an instance, an option or a mode, adding
 - [SNMP](../doc/perl/guide/snmp.md): standard modes, reading methods, index cache.
 - [HTTP API](../doc/perl/guide/http-api.md): custom mode, authentication, pagination.
 - [Command line](../doc/perl/guide/command-line.md): local or SSH custom mode, SSH backends, output parsing.
+- [New plugin](../doc/perl/guide/new-plugin.md): steps, base class, split into modes.
+- [Review idioms](../doc/perl/guide/review-idioms.md): historic forms to avoid in new code, check before pushing.
 
 ## Reference implementations
 
