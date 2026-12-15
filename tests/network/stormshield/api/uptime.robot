@@ -44,9 +44,9 @@ uptime ${tc}
     ...    ${EMPTY}
     ...    OK: uptime is: 30d 17h 36m 13s | 'system.uptime.seconds'=2655373s;;;0;
     ...    2
-    ...    sns5-user
+    ...    sns48-lab-us
     ...    --add-system-info
-    ...    OK: product: SN310, firmware: 4.8.0 - uptime is: 8h 27m 36s | 'system.uptime.seconds'=30456s;;;0;
+    ...    OK: product: EVA1, firmware: 4.8.20 - uptime is: 13m 36s | 'system.uptime.seconds'=816s;;;0;
     ...    3
     ...    sns5-user
     ...    --unit=h --warning-uptime=@0:10

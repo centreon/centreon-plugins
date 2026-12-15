@@ -156,6 +156,38 @@
           "default": false,
           "crudKey": "id",
           "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000007",
+          "body": "<nws msg=\"AUTH_SUCCESS\" value=\"ok\" cn=\"\" email=\"\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "SNS 4.8.20 lab (uid=sns48-lab-us)",
+          "headers": [
+            {
+              "key": "Set-Cookie",
+              "value": "NETASQ_sslclient=ABCDE67890; Path=/api/; Secure; HttpOnly; SameSite=Strict"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "uid=c25zNDgtbGFiLXVz(&|$)",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
         }
       ],
       "responseMode": null
@@ -222,6 +254,13 @@
               "target": "header",
               "modifier": "Cookie",
               "value": "NETASQ_sslclient=ABCDE12345",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=ABCDE67890",
               "invert": false,
               "operator": "equals"
             }
@@ -409,11 +448,45 @@
           "callbacks": []
         },
         {
-          "uuid": "abcdef00-0000-0000-0000-000000000006",
-          "body": "<?xml version=\"1.0\"?>\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Début\"><data format=\"section\"><section title=\"Result\"><key name=\"Model\" value=\"SN310\"/><key name=\"Version\" value=\"4.8.0\"/><key name=\"SerialNumber\" value=\"SN310A1234ABCDE\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "uuid": "abcdef00-0000-0000-0000-000000000010",
+          "body": "<?xml version=\"1.0\"?>\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Begin\"><data format=\"section\"><section title=\"STAT_Result\"><key name=\"date\" value=\"2026-12-15 12:37:04\"/><key name=\"uptime\" value=\"0:0:13:36\"/><key name=\"mem\" value=\"0,0,0,0,0,0,0,0\"/><key name=\"stattime\" value=\"2026-12-15 12:23:59\"/><key name=\"temperature\" value=\"NA\"/><key name=\"CPU\" value=\"0,23,0\"/><key name=\"CPU0\" value=\"0,23,0\"/><key name=\"usermem\" value=\"17\"/><key name=\"log\" value=\"0\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
           "latency": 0,
           "statusCode": 200,
-          "label": "system property (fabricated)",
+          "label": "monitor system, SNS 4.8.20 lab (8 mem values, temperature NA)",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "monitor system",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=ABCDE67890",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000006",
+          "body": "<?xml version=\"1.0\"?>\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Begin\"><data format=\"section\"><section title=\"Result\"><key name=\"Type\" value=\"Firewall\"/><key name=\"Model\" value=\"EVA1\"/><key name=\"ModelSize\" value=\"XL-VM\"/><key name=\"MachineType\" value=\"amd64\"/><key name=\"Version\" value=\"4.8.20\"/><key name=\"ASQVersion\" value=\"9.8.0\"/><key name=\"SerialNumber\" value=\"VMSNSX0ABCDE1234\"/><key name=\"MTUmax\" value=\"9198\"/><key name=\"LACP\" value=\"0\"/><key name=\"Bridge\" value=\"8\"/><key name=\"Ethernet\" value=\"2\"/><key name=\"VLAN\" value=\"0\"/><key name=\"WIFI\" value=\"0\"/><key name=\"Dialup\" value=\"0\"/><key name=\"PPTP\" value=\"0\"/><key name=\"Serial\" value=\"0\"/><key name=\"Loopback\" value=\"1\"/><key name=\"Agg\" value=\"0\"/><key name=\"Gretun\" value=\"0\"/><key name=\"Gretap\" value=\"0\"/><key name=\"Ipsec\" value=\"1\"/><key name=\"MaxIf\" value=\"392\"/><key name=\"MaxAlias\" value=\"64\"/><key name=\"MgmtIf\" value=\"0\"/><key name=\"Watchdog\" value=\"0\"/><key name=\"Led\" value=\"0\"/><key name=\"Clone\" value=\"0\"/><key name=\"HADialup\" value=\"1\"/><key name=\"Raid\" value=\"0\"/><key name=\"Antiviral\" value=\"1\"/><key name=\"HighAvail\" value=\"1\"/><key name=\"Usb\" value=\"1\"/><key name=\"SwitchPort\" value=\"0\"/><key name=\"CryptoCard\" value=\"0\"/><key name=\"TPM\" value=\"0\"/><key name=\"TpmInit\" value=\"0\"/><key name=\"TpmPCR\" value=\"N/A\"/><key name=\"NTP\" value=\"1\"/><key name=\"Report\" value=\"30\"/><key name=\"PostprocMaxSize\" value=\"49358\"/><key name=\"Amazon\" value=\"0\"/><key name=\"ProxyCache\" value=\"0\"/><key name=\"SSLVpnMaxClients\" value=\"100\"/><key name=\"UpdatePasswd\" value=\"0\"/><key name=\"AdminPasswdLastChange\" value=\"2026-12-15 11:25:45\"/><key name=\"Init\" value=\"1\"/><key name=\"STP\" value=\"1\"/><key name=\"cryptoDr\" value=\"0\"/><key name=\"FWAdmin\" value=\"0\"/><key name=\"Bypass\" value=\"0\"/><key name=\"FanMonitor\" value=\"0\"/><key name=\"PowerMonitor\" value=\"0\"/><key name=\"DnsCacheMax\" value=\"1000000\"/><key name=\"ServerdSessionsMax\" value=\"20\"/><key name=\"AutoSizing\" value=\"1\"/><key name=\"AutoSizingModel\" value=\"EVA1\"/><key name=\"AutoSizingCurMem\" value=\"1024\"/><key name=\"AutoSizingMinMem\" value=\"1024\"/><key name=\"AutoSizingMaxMem\" value=\"2048\"/><key name=\"PaygEnrolled\" value=\"0\"/><key name=\"PaygWebcode\" value=\"\"/><key name=\"PaygCustomerId\" value=\"\"/><key name=\"PaygExpiration\" value=\"\"/><key name=\"CurCPU\" value=\"1\"/><key name=\"MaxCPU\" value=\"1\"/><key name=\"SandBoxingReportUrl\" value=\"\"/><key name=\"RedundantPSU\" value=\"0\"/><key name=\"SmartInfo\" value=\"0\"/><key name=\"FileVerification\" value=\"1\"/><key name=\"SMCCapabilities\" value=\"HANetworkActivation,NetworkActivation,Rollback\"/><key name=\"WebservicesCustomItemsMax\" value=\"10000\"/><key name=\"SecurityPortalURL\" value=\"https://security.stormshield.eu/\"/><key name=\"LightIPsecMonitoring\" value=\"1\"/><key name=\"SecureBootDefault\" value=\"0\"/><key name=\"SecureBoot\" value=\"0\"/><key name=\"FwadminEnroll\" value=\"0\"/><key name=\"BIOSVendor\" value=\"innotek GmbH\"/><key name=\"BIOSVersion\" value=\"VirtualBox\"/><key name=\"BIOSReleaseDate\" value=\"12/01/2006\"/><key name=\"BIOSRevision\" value=\"\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "system property, SNS 4.8.20 lab",
           "headers": [],
           "bodyType": "INLINE",
           "filePath": "",
