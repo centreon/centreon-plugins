@@ -169,7 +169,8 @@ my $map_api_msg = {
 sub get_error_msg {
     my ($self, %options) = @_;
 
-    return $map_api_msg->{ $options{code} } // $options{msg} // "code $options{code}";
+    return $options{msg} if (!is_empty($options{msg}));
+    return $map_api_msg->{ $options{code} } // "code $options{code}";
 }
 
 sub get_session_id {

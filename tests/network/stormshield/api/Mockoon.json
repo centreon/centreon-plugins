@@ -591,6 +591,33 @@
           "default": false,
           "crudKey": "id",
           "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000011",
+          "body": "<?xml version=\"1.0\"?>\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"200\" code=\"01700500\" msg=\"HA non-initialized\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "ha info, SNS 5.1.5 lab (HA non-initialized)",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "ha info",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
         }
       ],
       "responseMode": null
