@@ -71,10 +71,10 @@ cgs-cpu ${tc}
     ...    ${EMPTY}
     ...    OK: avg.cpu.usage.percent is 2% | 0#core.cpu.usage.percent=2%;;;0;100 avg.cpu.usage.percent=2%;;;0;100
     ...    2
-    ...    --warning-avg=0.1
+    ...    --warning-average=0.1
     ...    WARNING: avg.cpu.usage.percent is 2% | 0#core.cpu.usage.percent=2%;;;0;100 avg.cpu.usage.percent=2%;0.1;;0;100
     ...    3
-    ...    --critical-avg=0.1
+    ...    --critical-average=0.1
     ...    CRITICAL: avg.cpu.usage.percent is 2% | 0#core.cpu.usage.percent=2%;;;0;100 avg.cpu.usage.percent=2%;;0.1;0;100
     ...    4
     ...    --warning-core=0.1
