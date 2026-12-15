@@ -8,7 +8,7 @@ centreon-plugins holds the Centreon monitoring plugins: Perl scripts compatible 
 
 ## Priority of instructions
 
-ADRs > repository docs (`ARCHITECTURE.md` files, [`doc/perl/`](doc/perl/), [`doc/documentation.md`](doc/documentation.md), `.claude/rules/`) > legacy developer doc ([`doc/en/`](doc/en/), being replaced) > personal files.
+ADRs > repository docs (`ARCHITECTURE.md` files, [`doc/perl/`](doc/perl/), [`doc/documentation.md`](doc/documentation.md), `.claude/rules/`) > legacy developer doc ([`doc/en/`](doc/en/), [`doc/fr/`](doc/fr/), being replaced) > personal files.
 On conflict, follow the higher one and flag it. Safety rules (no force push, no secrets, no hook bypass) always apply.
 
 ## Branches and commits
