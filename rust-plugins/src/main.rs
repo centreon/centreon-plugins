@@ -272,7 +272,9 @@ fn snmp_plugin() -> Result<(), Error> {
                             "  --check-format                   Check JSON file validity and exit\n                                   (0: valid, 1: valid with warnings, 2: invalid, 3: unreadable file)"
                         );
                         println!("  --check-response                 Display raw SNMP response");
-                        println!("  --list-counters                  List all available metrics");
+                        println!(
+                            "  --list-counters                  List the SNMP queries, metrics and aggregations of the collection,\n                                   the options overriding them and the macros each section can read"
+                        );
                         println!(
                             "  -V, --version                    Print the plugin version and the collection format it supports"
                         );
@@ -326,9 +328,10 @@ fn snmp_plugin() -> Result<(), Error> {
                             );
                         }
                         Arg::Long(name)
-                            if ["value-", "uom-", "name-", "min-", "max-"]
-                                .iter()
-                                .any(|prefix| name.starts_with(prefix)) =>
+                            if overrides::ELEMENT_SHORTCUTS.iter().any(|field| {
+                                name.strip_prefix(field)
+                                    .is_some_and(|id| id.starts_with('-'))
+                            }) =>
                         {
                             let (field, id) = name
                                 .split_once('-')
@@ -430,13 +433,7 @@ fn snmp_plugin() -> Result<(), Error> {
     }
 
     if list_counters {
-        cmd.list_counters();
-        if !applied.is_empty() {
-            println!("Applied overrides:");
-            for line in &applied {
-                println!("  {}", line);
-            }
-        }
+        print!("{}", cmd.list_counters(&applied));
         std::process::exit(0);
     }
 

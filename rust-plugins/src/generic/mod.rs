@@ -35,6 +35,7 @@ use self::error::Result;
 use crate::{
     compute::{Compute, Metric, Parser, ast::ExprResult, macros, threshold::Threshold},
     output::{Output, OutputFormatter},
+    overrides,
     snmp::{SnmpResult, snmp_bulk_walk, snmp_bulk_walk_with_labels, snmp_get},
 };
 use log::{debug, trace};
@@ -725,40 +726,159 @@ impl Command {
         Ok(CmdResult { status, output })
     }
 
-    /// Lists the SNMP queries and all available metrics
-    pub fn list_counters(&self) {
-        println!("SNMP queries:");
+    /// Describes the collection for `--list-counters`: its SNMP queries, metrics and
+    /// aggregations with the command-line options that override them, the options of
+    /// the output, the macros each section of the collection can read, the overrides
+    /// `applied` from the command line, then tips on reading the list.
+    #[must_use]
+    pub fn list_counters(&self, applied: &[String]) -> String {
+        let mut lines = vec!["SNMP queries:".to_string()];
         for snmp in &self.collect.snmp {
-            println!("  {} {} (--oid-{})", snmp.name, snmp.oid, snmp.name);
+            lines.push(format!(
+                "  {}: {:?} {} (OID can be overridden using options: --oid-{}=<OID> or --set collect.snmp[{}].oid=<OID>)",
+                snmp.name, snmp.query, snmp.oid, snmp.name, snmp.name
+            ));
         }
-        println!("Available metrics:");
-        for metric in &self.compute.metrics {
-            println!("  {}", counter_line(metric));
-        }
-
-        if let Some(aggregations) = self.compute.aggregations.as_ref()
-            && !aggregations.is_empty()
-        {
-            println!("Aggregations:");
-            for metric in aggregations {
-                println!("  {}", counter_line(metric));
+        let aggregations = self.compute.aggregations.as_deref().unwrap_or_default();
+        for (title, array, elements) in [
+            ("Metrics:", "metrics", self.compute.metrics.as_slice()),
+            ("Aggregations:", "aggregations", aggregations),
+        ] {
+            if !elements.is_empty() {
+                lines.push(title.to_string());
+                lines.extend(elements.iter().flat_map(|e| element_lines(array, e)));
             }
         }
+        let output_fields: Vec<_> = overrides::overridable_fields("output.").collect();
+        lines.push("Output:".to_string());
+        lines.push(format!(
+            "  can be overridden using options: {}",
+            output_fields
+                .iter()
+                .map(|field| format!("--output-{}", field.replace('_', "-")))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+        lines.push(format!(
+            "  or using: --set output.<field>=<VALUE>, where <field> is one of: {}",
+            output_fields.join(", ")
+        ));
+
+        // the macros available grow along the run: the collected values, then the
+        // metrics, then the aggregations, which the output reads all together
+        let collected = self.collected_macros();
+        let metrics: Vec<String> = self
+            .compute
+            .metrics
+            .iter()
+            .map(|m| {
+                let per_instance = m.prefix.is_some() || self.reads_a_walk(&m.value);
+                with_instances(format!("{{metrics.{}}}", m.name), per_instance)
+            })
+            .collect();
+        let aggregated: Vec<String> = aggregations
+            .iter()
+            .map(|m| format!("{{aggregations.{}}}", m.name))
+            .collect();
+        lines.push("Macros:".to_string());
+        if !metrics.is_empty() {
+            lines.push(format!(
+                "  in compute.metrics (value, prefix, min_expr, max_expr), the following macros may be used: {}",
+                collected.join(", ")
+            ));
+        }
+        if !aggregations.is_empty() {
+            lines.push(format!(
+                "  in compute.aggregations, the following macros may be used: {}",
+                [collected.as_slice(), &metrics].concat().join(", ")
+            ));
+        }
+        lines.push(format!(
+            "  in output, the following macros may be used: {}",
+            [collected.as_slice(), &metrics, &aggregated]
+                .concat()
+                .join(", ")
+        ));
+        if !applied.is_empty() {
+            lines.push("Applied overrides:".to_string());
+            lines.extend(applied.iter().map(|line| format!("  {line}")));
+        }
+        lines.extend(TIPS.iter().map(|tip| tip.to_string()));
+        lines.iter().map(|line| format!("{line}\n")).collect()
+    }
+
+    /// Returns the macros of the collected values: one per SNMP query, or one per
+    /// label of a labeled walk (`{name.label}`), labels sorted by name.
+    fn collected_macros(&self) -> Vec<String> {
+        self.collect
+            .snmp
+            .iter()
+            .flat_map(|snmp| {
+                let per_instance = matches!(snmp.query, QueryType::Walk);
+                let mut names: Vec<String> = match &snmp.labels {
+                    Some(labels) => labels
+                        .values()
+                        .map(|label| format!("{}.{}", snmp.name, label))
+                        .collect(),
+                    None => vec![snmp.name.clone()],
+                };
+                names.sort();
+                names
+                    .into_iter()
+                    .map(move |name| with_instances(format!("{{{name}}}"), per_instance))
+            })
+            .collect()
+    }
+}
+
+/// Closes the `--list-counters` output with the rules its lines rely on.
+const TIPS: &[&str] = &[
+    "Tips:",
+    "  - Macros designate a metric or an aggregation by its name, options by its threshold suffix.",
+    "  - A macro holding one value per instance is left as written in the output messages.",
+    "  - An option given an empty value changes nothing, so that a service template can pass every macro.",
+    "  - --check-format and --list-counters show the overrides applied by the options given along with them.",
+];
+
+/// Marks a macro holding one value per instance of a table.
+fn with_instances(name: String, per_instance: bool) -> String {
+    if per_instance {
+        format!("{name} (per instance)")
+    } else {
+        name
     }
 }
 
 /// Describes a metric or an aggregation for `--list-counters`: its name, the
-/// perfdata name given on the command line if any, and its threshold options.
-fn counter_line(metric: &Metric) -> String {
-    let suffix = metric.threshold_suffix.as_deref().unwrap_or("(no suffix)");
+/// perfdata name given on the command line if any, then its shortcuts and the
+/// fields `--set` overrides, all designating it by its threshold suffix.
+fn element_lines(array: &str, metric: &Metric) -> Vec<String> {
     let renamed = match &metric.perfdata_name {
-        Some(perfdata_name) => format!(" [perfdata: {perfdata_name}]"),
+        Some(perfdata_name) => format!(" [perfdata renamed to: {perfdata_name}]"),
         None => String::new(),
     };
-    format!(
-        "{}{renamed} (--warning-{suffix}, --critical-{suffix})",
-        metric.name
-    )
+    let Some(suffix) = metric.threshold_suffix.as_deref() else {
+        return vec![format!(
+            "  {}{renamed} (no threshold suffix: cannot be overridden)",
+            metric.name
+        )];
+    };
+    let fields: Vec<_> = overrides::overridable_fields(&format!("compute.{array}[*].")).collect();
+    vec![
+        format!("  {}{renamed} (threshold suffix: {suffix})", metric.name),
+        format!(
+            "    can be overridden using options: {}",
+            overrides::ELEMENT_SHORTCUTS
+                .iter()
+                .map(|field| format!("--{field}-{suffix}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        format!(
+            "    or using: --set compute.{array}[{suffix}].<field>=<VALUE>, where <field> is one of: {}",
+            fields.join(", ")
+        ),
+    ]
 }
 
 #[cfg(test)]
@@ -840,5 +960,60 @@ mod tests {
             err,
             error::Error::InvalidStatus { ref value } if value == "pending"
         ));
+    }
+
+    #[test]
+    fn the_counters_list_the_options_and_the_macros_of_each_section() {
+        let command: Command = serde_json::from_str(
+            r#"{
+                "format_version": 0,
+                "collect": { "snmp": [
+                    { "name": "uptime", "oid": ".1.3.6.1.2.1.1.3.0", "query": "Get" },
+                    { "name": "storage", "oid": ".1.3.6.1.2.1.25.2.3.1", "query": "Walk",
+                      "labels": { "6": "used", "5": "size" } }
+                ] },
+                "compute": {
+                    "metrics": [
+                        { "name": "storage.usage.bytes", "value": "{storage.used}",
+                          "threshold-suffix": "bytes" },
+                        { "name": "uptime.seconds", "value": "{uptime} / 100" }
+                    ],
+                    "aggregations": [
+                        { "name": "total.bytes", "value": "Sum({metrics.storage.usage.bytes})",
+                          "threshold-suffix": "total" }
+                    ]
+                }
+            }"#,
+        )
+        .unwrap();
+        let listed = command.list_counters(&["output.ok = \"done\"".to_string()]);
+        let expected: Vec<&str> = vec![
+            "SNMP queries:",
+            "  uptime: Get .1.3.6.1.2.1.1.3.0 (OID can be overridden using options: --oid-uptime=<OID> or --set collect.snmp[uptime].oid=<OID>)",
+            "  storage: Walk .1.3.6.1.2.1.25.2.3.1 (OID can be overridden using options: --oid-storage=<OID> or --set collect.snmp[storage].oid=<OID>)",
+            "Metrics:",
+            "  storage.usage.bytes (threshold suffix: bytes)",
+            "    can be overridden using options: --warning-bytes, --critical-bytes, --value-bytes, --uom-bytes, --name-bytes, --min-bytes, --max-bytes",
+            "    or using: --set compute.metrics[bytes].<field>=<VALUE>, where <field> is one of: value, min_expr, max_expr, name, uom, min, max, warning, critical",
+            "  uptime.seconds (no threshold suffix: cannot be overridden)",
+            "Aggregations:",
+            "  total.bytes (threshold suffix: total)",
+            "    can be overridden using options: --warning-total, --critical-total, --value-total, --uom-total, --name-total, --min-total, --max-total",
+            "    or using: --set compute.aggregations[total].<field>=<VALUE>, where <field> is one of: value, min_expr, max_expr, name, uom, min, max, warning, critical",
+            "Output:",
+            "  can be overridden using options: --output-ok, --output-detail-ok, --output-warning, --output-detail-warning, --output-critical, --output-detail-critical, --output-unknown, --output-detail-unknown, --output-no-data, --output-metric-separator",
+            "  or using: --set output.<field>=<VALUE>, where <field> is one of: ok, detail_ok, warning, detail_warning, critical, detail_critical, unknown, detail_unknown, no_data, metric_separator",
+            "Macros:",
+            "  in compute.metrics (value, prefix, min_expr, max_expr), the following macros may be used: {uptime}, {storage.size} (per instance), {storage.used} (per instance)",
+            "  in compute.aggregations, the following macros may be used: {uptime}, {storage.size} (per instance), {storage.used} (per instance), {metrics.storage.usage.bytes} (per instance), {metrics.uptime.seconds}",
+            "  in output, the following macros may be used: {uptime}, {storage.size} (per instance), {storage.used} (per instance), {metrics.storage.usage.bytes} (per instance), {metrics.uptime.seconds}, {aggregations.total.bytes}",
+            "Applied overrides:",
+            "  output.ok = \"done\"",
+        ];
+        let tips: Vec<&str> = TIPS.to_vec();
+        assert_eq!(
+            listed.lines().collect::<Vec<_>>(),
+            [expected, tips].concat()
+        );
     }
 }

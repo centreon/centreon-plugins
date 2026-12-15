@@ -165,6 +165,18 @@ const ALLOWLIST: &[Overridable] = &[
     field("compute.aggregations[*].critical", Kind::Threshold),
 ];
 
+/// Fields of a metric or an aggregation that have a `--<field>-<suffix>` shortcut.
+pub const ELEMENT_SHORTCUTS: &[&str] =
+    &["warning", "critical", "value", "uom", "name", "min", "max"];
+
+/// Returns the overridable fields whose path starts with `prefix`, such as
+/// `compute.metrics[*].` or `output.`, in the order of the allowlist.
+pub fn overridable_fields(prefix: &str) -> impl Iterator<Item = &'static str> + '_ {
+    ALLOWLIST
+        .iter()
+        .filter_map(move |entry| entry.path.strip_prefix(prefix))
+}
+
 /// Returns the overridable paths, one per line, for the help and the error messages.
 pub fn overridable_paths() -> String {
     ALLOWLIST

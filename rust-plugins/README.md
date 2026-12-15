@@ -65,7 +65,8 @@ Useful options when writing or debugging a collection:
 - `--check-format`: check the validity of the JSON file and exit, with the monitoring exit
   statuses: `0` valid, `1` valid with warnings, `2` invalid, `3` file not readable
 - `--check-response`: display the raw SNMP response
-- `--list-counters`: list all available metrics
+- `--list-counters`: list the SNMP queries, metrics and aggregations of the collection, the options
+  overriding them, and the macros each section can read
 - `--help`: list all options
 
 # Collections
@@ -148,7 +149,11 @@ centreon-plugin-rust-snmp -H 10.0.0.1 -c my-snmp-community \
 ```
 
 Metrics and aggregations are designated by their `threshold-suffix`, SNMP queries by their
-`name`. `--list-counters` lists them.
+`name`. Inside the collection, in the expressions and the output, a metric or an aggregation is
+designated by its `name` instead (`{metrics.<name>}`, `{aggregations.<name>}`): the name identifies
+it in the collection, the suffix names its options. Neither changes when its perfdata is renamed.
+`--list-counters` lists, for a collection, every option with its suffix, `--set` paths included,
+and the macros each section can read.
 
 | Option                                      | Changes                                                                                    |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------ |
