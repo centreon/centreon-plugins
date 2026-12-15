@@ -46,11 +46,16 @@ from cpan_matrix_lib import (
 )
 
 
-def merge_matrices(partial_matrices_dir, libraries, repository_url=None, stability="unstable"):
-    """Return (rpm_matrix, deb_matrix) as dicts with an 'include' list each.
+def merge_matrices(partial_matrices_dir, libraries, repository_url=None, stability="unstable",
+                   custom_libraries=()):
+    """Return (rpm_matrix, deb_matrix, custom_workflows).
 
-    Generates flat include-only matrices: one entry per (lib, distrib/build_name)
-    combination that actually needs to be built. No 2D cross-product, no excludes.
+    rpm_matrix and deb_matrix are dicts with an 'include' list each: flat include-only
+    matrices, one entry per (lib, distrib/build_name) combination that actually needs
+    to be built. No 2D cross-product, no excludes.
+
+    custom_workflows maps each custom library workflow to {build, version, revision, distribs}:
+    distribs lists the distribs lacking the expected version, build is "true" when it is not empty.
     """
     # Map stability to the actual repo channel: stable → stable, testing → testing, anything else → unstable
     repo_stability = stability if stability in ("stable", "testing") else "unstable"
@@ -111,7 +116,7 @@ def merge_matrices(partial_matrices_dir, libraries, repository_url=None, stabili
     # stable: testing is re-filled at each delivery, and an unchanged (version, revision) must
     # never be delivered again to testing-release, testing-hotfix or stable.
     lookup_stability = "stable" if repo_stability == "testing" else repo_stability
-    rpm_published: dict = {}  # distrib → {cpan_dist_name: {(version, revision)}}
+    rpm_published: dict = {}  # distrib → {package_name: {(version, revision)}}
     deb_published: dict = {}  # (check_distrib, arch) → {pkg_name: {(version, revision)}}
     if repository_url:
         print(f"Checking Centreon {lookup_stability} repository…", file=sys.stderr)
@@ -155,7 +160,7 @@ def merge_matrices(partial_matrices_dir, libraries, repository_url=None, stabili
             cpan_version   = extras.get("cpan_version",   "")
             cpan_dist_name = extras.get("cpan_dist_name", "")
             if repository_url and cpan_dist_name:
-                published = rpm_published.get(distrib, {}).get(cpan_dist_name)
+                published = rpm_published.get(distrib, {}).get(f"perl-{cpan_dist_name}")
                 required  = rpm.get("version", "") or cpan_version
                 revision  = rpm.get("revision", RPM_DEFAULTS["revision"])
                 if published and published_matches(published, required, revision):
@@ -204,7 +209,54 @@ def merge_matrices(partial_matrices_dir, libraries, repository_url=None, stabili
                                   "cpan_version": cpan_version,
                                   **{k: v for k, v in deb.items() if k != "build_names"}})
 
-    return {"include": rpm_includes}, {"include": deb_includes}
+    # ── Custom libraries (packaged by their own reusable workflow) ────────────
+    # Built when, for at least one distrib, the version is neither in the official repos
+    # (custom_found of the partial matrix) nor in the Centreon repository.
+    deb_check_distribs = sorted({DEB_IMAGE_TO_CHECK_DISTRIB[e["image"]] for e in DEB_BUILD_NAME_INCLUDES})
+    custom_workflows = {}
+    for lib in custom_libraries:
+        name     = lib["name"]
+        workflow = lib["workflow"]
+        version  = lib["version"]
+        revision = lib["revision"]
+        missing  = []
+        for pkg_type, distribs, partials, published_by_distrib in (
+            ("rpm", RPM_DISTRIBS, rpm_partials,
+             {d: rpm_published.get(d, {}) for d in RPM_DISTRIBS}),
+            ("deb", deb_check_distribs, deb_partials,
+             {d: deb_published.get((d, "amd64"), {}) for d in deb_check_distribs}),
+        ):
+            pkg_config = lib.get(pkg_type)
+            if not pkg_config:
+                continue
+            if pkg_config.get("ignore_revision") == "true":
+                required_revision = None
+            elif stability not in ("unstable", "canary") and "release_revision" in pkg_config:
+                # Revision used to build the package outside unstable and canary
+                required_revision = pkg_config["release_revision"]
+            else:
+                required_revision = revision
+            for distrib in distribs:
+                if workflow in partials.get(distrib, {}).get("custom_found", []):
+                    continue
+                published = published_by_distrib[distrib].get(pkg_config["package"], set())
+                if not published_matches(published, version, required_revision):
+                    missing.append(distrib)
+        build = bool(missing)
+        if build:
+            print(f"  Build {name} ({workflow}): v{version}-{revision} missing for {', '.join(missing)}",
+                  file=sys.stderr)
+        else:
+            print(f"  Skip {name} ({workflow}): official repos or Centreon {lookup_stability} have v{version}",
+                  file=sys.stderr)
+        custom_workflows[workflow] = {
+            "build": "true" if build else "false",
+            "version": version,
+            "revision": revision,
+            "distribs": missing,
+        }
+
+    return {"include": rpm_includes}, {"include": deb_includes}, custom_workflows
 
 
 def main():
@@ -233,12 +285,13 @@ def main():
     args = parser.parse_args()
 
     with open(args.json_file) as f:
-        libraries = json.load(f)["libraries"]
+        data = json.load(f)
 
-    rpm_matrix, deb_matrix = merge_matrices(
-        args.partial_matrices_dir, libraries,
+    rpm_matrix, deb_matrix, custom_workflows = merge_matrices(
+        args.partial_matrices_dir, data["libraries"],
         repository_url=args.repository_url,
         stability=args.stability,
+        custom_libraries=data.get("custom_libraries", []),
     )
 
     # Distribs with at least one package to build: downstream jobs only run for these
@@ -250,6 +303,7 @@ def main():
         "rpm_distribs": rpm_distribs,
         "deb_distribs": deb_distribs,
         "distribs": rpm_distribs + deb_distribs,
+        "custom_workflows": custom_workflows,
     }
 
     github_output = os.environ.get("GITHUB_OUTPUT", "")

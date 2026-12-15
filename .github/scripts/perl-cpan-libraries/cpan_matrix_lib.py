@@ -213,6 +213,19 @@ def check_rpm(lib_names):
     return _parse_found_lines(_run_bash("; ".join(checks)))
 
 
+def check_rpm_packages(pkg_names):
+    """Return {pkg_name: version} for packages present in the official RPM repos."""
+    if not pkg_names:
+        return {}
+    checks = []
+    for pkg in pkg_names:
+        checks.append(
+            f'ver=$(dnf -q repoquery --latest-limit 1 --qf "%{{version}}\\n" "{pkg}" 2>/dev/null | head -1); '
+            f'[ -n "$ver" ] && echo "FOUND:{pkg}:$ver"'
+        )
+    return _parse_found_lines(_run_bash("; ".join(checks)))
+
+
 def check_deb(lib_to_pkg):
     """Return {lib_name: repo_version} for libs present in the official DEB repos.
 
@@ -231,6 +244,30 @@ def check_deb(lib_to_pkg):
             f'[ -n "$c" ] && [ "$c" != "(none)" ] && echo "FOUND:{lib}:$c"'
         )
     return _parse_found_lines(_run_bash("; ".join(checks)))
+
+
+def check_custom_libraries(pkg_manager, custom_libraries):
+    """Return the workflows of custom libraries whose version is in the official repos.
+
+    The package name (rpm.package / deb.package) is looked up; only the version is
+    compared, official packages having their own revisions.
+    """
+    pkgs = {
+        lib["workflow"]: lib[pkg_manager]["package"]
+        for lib in custom_libraries if pkg_manager in lib
+    }
+    if pkg_manager == "rpm":
+        available = check_rpm_packages(list(pkgs.values()))
+    else:
+        available = check_deb({pkg: pkg for pkg in pkgs.values()})
+    found = []
+    for lib in custom_libraries:
+        workflow = lib["workflow"]
+        version = available.get(pkgs.get(workflow))
+        if version is not None and versions_match(version, lib["version"]):
+            print(f"  Skip {lib['name']}: official repo has v{version}", file=sys.stderr)
+            found.append(workflow)
+    return found
 
 
 def detect_package_manager():
@@ -304,10 +341,10 @@ def _fetch_bytes(base_url, path):
 
 
 def get_centreon_rpm_published(base_url, distrib, stability):
-    """Return {cpan_dist_name: {(version, revision), …}} from the RPM repo metadata.
+    """Return {package_name: {(version, revision), …}} from the RPM repo metadata.
 
     Every published build is kept (noarch and x86_64), e.g. perl-JSON-Path 1.0.6-2.el9
-      → "JSON-Path": {("1.0.6", "2")}
+      → "perl-JSON-Path": {("1.0.6", "2")}
     """
     # imported here: check-official-repos.py also imports this module, in containers without defusedxml
     import defusedxml.ElementTree as ET
@@ -330,10 +367,10 @@ def get_centreon_rpm_published(base_url, distrib, stability):
         for pkg in ET.fromstring(gzip.decompress(primary)).iter(f"{_RPM_COMMON_NS}package"):
             name = pkg.findtext(f"{_RPM_COMMON_NS}name", "")
             version = pkg.find(f"{_RPM_COMMON_NS}version")
-            if not name.startswith("perl-") or version is None:
+            if not name or version is None:
                 continue
             revision = version.get("rel", "").split(".")[0]
-            result.setdefault(name[len("perl-"):], set()).add((version.get("ver", ""), revision))
+            result.setdefault(name, set()).add((version.get("ver", ""), revision))
     _published_cache[cache_key] = result
     return result
 
