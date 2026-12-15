@@ -14,6 +14,8 @@ How a plugin becomes an installable package: one folder per package, what goes i
 
 The folder name is the identifier of the plugin outside this repository (Plugin Pack, documentation): lowercased and without the `centreon-plugin-` prefix, it gives the pack name (`applications-veeam-vbr-restapi`).
 
+A package that replaces another one (renamed plugin) declares it with `replaces`, `conflicts` and `provides` (arrays) in `rpm.json` and `deb.json`, read by [`prepare-package-plugins.sh`](../.github/scripts/prepare-package-plugins.sh).
+
 ## Naming
 
 `<Category>` comes from the first folder of the plugin's `src/` path; the following words are the vendor, the product and the protocol, each capitalized, with grouping folders dropped (`apps/backup/veeam/vbr/restapi/` → `Applications-Veeam-Vbr-Restapi`).
@@ -46,7 +48,8 @@ Protocol words: `Snmp`, `Restapi`, `Api`, `Ssh`, `Wsman`, `Jmx`, `Local`... When
 - Every Perl package receives the default dependencies of [`.github/packaging/centreon-plugin.yaml.template`](../.github/packaging/centreon-plugin.yaml.template) (HTTP clients, `JSON::XS`, `Digest::SHA`, `DateTime` on Debian...). List in `rpm.json` / `deb.json` only what is missing from it; `{"dependencies": []}` is valid.
 - SNMP is never provided by default: `perl(SNMP)` / `libsnmp-perl`.
 - A default may exist for one distribution only: check both sections of the template.
-- Perl modules packaged by this repository itself (not available upstream) live in `dependencies/`.
+- A dependency needed on one distribution only goes in `dependencies_<distrib>` (`dependencies_el9`), added to `dependencies` for that distribution.
+- A CPAN module that no distribution provides is packaged by this repository: [Perl libraries pipeline](../doc/CI.md#perl-libraries-pipeline).
 
 ## Rust packages
 

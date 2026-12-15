@@ -33,6 +33,8 @@ Outside these zones, without a layer file:
 
 ## CI
 
+What runs when, stability and delivery, Perl libraries: [doc/CI.md](doc/CI.md).
+
 - [`.github/workflows/plugins.yml`](.github/workflows/plugins.yml): builds the packages touched by a change, then runs their Robot tests through [`plugins-robot-tests.yml`](.github/workflows/plugins-robot-tests.yml) on the installed package.
 - [`.github/workflows/spellchecker.yml`](.github/workflows/spellchecker.yml): POD spelling of the changed `.pm` files.
 - Package version: `.version.plugins` (`YYYYMM00`), bumped by a monthly release PR.
