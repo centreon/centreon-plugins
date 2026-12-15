@@ -1,10 +1,10 @@
 *** Settings ***
-Resource            ${CURDIR}${/}..${/}..${/}..${/}resources/import.resource
+Resource          ${CURDIR}${/}..${/}..${/}..${/}resources/import.resource
 
-Suite Setup         Start Mockoon    ${MOCKOON_JSON}
-Suite Teardown      Stop Mockoon
-Test Setup          Remove File    ${STATEFILE_DIR}${/}stormshield_*
-Test Timeout        120s
+Suite Setup       Start Mockoon    ${MOCKOON_JSON}
+Suite Teardown    Stop Mockoon
+Test Setup        Remove File    ${STATEFILE_DIR}${/}stormshield_*
+Test Timeout      120s
 
 
 *** Variables ***
@@ -34,7 +34,8 @@ authentication ${tc}
 
     Ctn Run Command And Check Result As Strings    ${command}    ${expected_result}
 
-    Examples:         tc    username         expected_result    --
-            ...       1     sns4-user        OK: Total VPN tunnels: 22 | 'vpn.tunnels.total.count'=22;;;0;
-            ...       2     sns5-user        OK: Total VPN tunnels: 22 | 'vpn.tunnels.total.count'=22;;;0;
-            ...       3     nocookie-usr     UNKNOWN: Cannot get cookie
+    Examples:    tc    username    expected_result    --
+    ...    1    sns4-user    OK: Total VPN tunnels: 22 | 'vpn.tunnels.total.count'=22;;;0;
+    ...    2    sns5-user    OK: Total VPN tunnels: 22 | 'vpn.tunnels.total.count'=22;;;0;
+    ...    3    nocookie-usr    UNKNOWN: Cannot get cookie
+    ...    4    too-many-ses    UNKNOWN: Can't get serverd session: Too many sessions opened

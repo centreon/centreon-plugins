@@ -188,6 +188,38 @@
           "default": false,
           "crudKey": "id",
           "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000008",
+          "body": "<nws msg=\"AUTH_SUCCESS\" value=\"ok\" cn=\"\" email=\"\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Too many sessions (uid=too-many-ses)",
+          "headers": [
+            {
+              "key": "Set-Cookie",
+              "value": "NETASQ_sslclient=ABCDE00208; Path=/api/; Secure; HttpOnly; SameSite=Strict"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "uid=dG9vLW1hbnktc2Vz(&|$)",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
         }
       ],
       "responseMode": null
@@ -261,6 +293,58 @@
               "target": "header",
               "modifier": "Cookie",
               "value": "NETASQ_sslclient=ABCDE67890",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000009",
+          "body": "<?xml version=\"1.0\"?>\n<nws code=\"208\" msg=\"Too many sessions opened\" id=\"0\"/>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Too many sessions opened",
+          "headers": [
+            {
+              "key": "Accept",
+              "value": "*/*"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "azerty123"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "X-Frame-Options",
+              "value": "deny"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "frame-ancestors"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=ABCDE00208",
               "invert": false,
               "operator": "equals"
             }

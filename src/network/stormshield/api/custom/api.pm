@@ -166,6 +166,12 @@ my $map_api_msg = {
     $map_api_code->{SSL_SERVERD_INTERNAL_ERROR} => "internal error"
 };
 
+sub get_error_msg {
+    my ($self, %options) = @_;
+
+    return $map_api_msg->{ $options{code} } // $options{msg} // "code $options{code}";
+}
+
 sub get_session_id {
     my ($self, %options) = @_;
 
@@ -230,7 +236,7 @@ sub get_session_id {
 
         $decoded = $self->decode_xml(content => $content);
         if ($decoded->{code} != $map_api_code->{SSL_SERVERD_OK}) {
-            $self->{output}->add_option_msg(short_msg => "Can't get serverd session: " . $map_api_msg->{ $decoded->{code} });
+            $self->{output}->add_option_msg(short_msg => "Can't get serverd session: " . $self->get_error_msg(code => $decoded->{code}, msg => $decoded->{msg}));
             $self->{output}->option_exit();
         }
         if (!defined($decoded->{sessionid})) {
@@ -315,7 +321,7 @@ sub request {
     }
 
     if ($decoded->{code} != $map_api_code->{SSL_SERVERD_OK}) {
-        $self->{output}->add_option_msg(short_msg => "Command error: " . $map_api_msg->{ $decoded->{code} });
+        $self->{output}->add_option_msg(short_msg => "Command error: " . $self->get_error_msg(code => $decoded->{code}, msg => $decoded->{msg}));
         $self->{output}->option_exit();
     }
 
@@ -325,9 +331,10 @@ sub request {
 sub parse_format {
     my ($self, %options) = @_;
 
-    my $code = scalar(@{$options{xml}->{serverd}}) > 1 ? $options{xml}->{serverd}->[1]->{ret} : $options{xml}->{serverd}->[0]->{ret};
+    my $serverd = scalar(@{$options{xml}->{serverd}}) > 1 ? $options{xml}->{serverd}->[1] : $options{xml}->{serverd}->[0];
+    my $code = $serverd->{ret};
     if ($code != $map_api_code->{SSL_SERVERD_OK}) {
-        $self->{output}->add_option_msg(short_msg => "Command error: " . $map_api_msg->{ $code });
+        $self->{output}->add_option_msg(short_msg => "Command error: " . $self->get_error_msg(code => $code, msg => $serverd->{msg}));
         $self->{output}->option_exit();
     }
     if ($options{xml}->{serverd}->[0]->{data}->{format} eq 'section') {
