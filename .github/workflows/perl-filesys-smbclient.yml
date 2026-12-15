@@ -36,18 +36,15 @@ jobs:
     strategy:
       matrix:
         include:
-          - image: packaging-plugins-alma8
+          - image: packaging:alma8
             distrib: el8
-          - image: packaging-plugins-alma9
+          - image: packaging:alma9
             distrib: el9
-          - image: packaging-plugins-alma10
+          - image: packaging:alma10
             distrib: el10
     name: package ${{ matrix.distrib }}
     container:
-      image: ${{ vars.DOCKER_INTERNAL_REGISTRY_URL }}/${{ matrix.image }}:latest
-      credentials:
-        username: ${{ secrets.HARBOR_CENTREON_PULL_USERNAME }}
-        password: ${{ secrets.HARBOR_CENTREON_PULL_TOKEN }}
+      image: ghcr.io/${{ github.repository }}/${{ matrix.image }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,21 +128,18 @@ jobs:
     strategy:
       matrix:
         include:
-          - image: packaging-plugins-bookworm
+          - image: packaging:bookworm
             distrib: bookworm
-          - image: packaging-plugins-trixie
+          - image: packaging:trixie
             distrib: trixie
-          - image: packaging-plugins-jammy
+          - image: packaging:jammy
             distrib: jammy
-          - image: packaging-plugins-noble
+          - image: packaging:noble
             distrib: noble
 
     name: package ${{ matrix.distrib }}
     container:
-      image: ${{ vars.DOCKER_INTERNAL_REGISTRY_URL }}/${{ matrix.image }}:latest
-      credentials:
-        username: ${{ secrets.HARBOR_CENTREON_PULL_USERNAME }}
-        password: ${{ secrets.HARBOR_CENTREON_PULL_TOKEN }}
+      image: ghcr.io/${{ github.repository }}/${{ matrix.image }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

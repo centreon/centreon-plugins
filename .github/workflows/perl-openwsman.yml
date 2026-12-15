@@ -36,37 +36,37 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - image: packaging-plugins-alma8
+          - image: packaging:alma8
             distrib: el8
             package_extension: rpm
             runner: ubuntu-26.04
             arch: amd64
-          - image: packaging-plugins-alma9
+          - image: packaging:alma9
             distrib: el9
             package_extension: rpm
             runner: ubuntu-26.04
             arch: amd64
-          - image: packaging-plugins-alma10
+          - image: packaging:alma10
             distrib: el10
             package_extension: rpm
             runner: ubuntu-26.04
             arch: amd64
-          - image: packaging-plugins-bookworm
+          - image: packaging:bookworm
             distrib: bookworm
             package_extension: deb
             runner: ubuntu-26.04
             arch: amd64
-          - image: packaging-plugins-trixie
+          - image: packaging:trixie
             distrib: trixie
             package_extension: deb
             runner: ubuntu-26.04
             arch: amd64
-          - image: packaging-plugins-jammy
+          - image: packaging:jammy
             distrib: jammy
             package_extension: deb
             runner: ubuntu-26.04
             arch: amd64
-          - image: packaging-plugins-noble
+          - image: packaging:noble
             distrib: noble
             package_extension: deb
             runner: ubuntu-26.04
@@ -75,10 +75,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
 
     container:
-      image: ${{ vars.DOCKER_INTERNAL_REGISTRY_URL }}/${{ matrix.image }}:latest
-      credentials:
-        username: ${{ secrets.HARBOR_CENTREON_PULL_USERNAME }}
-        password: ${{ secrets.HARBOR_CENTREON_PULL_TOKEN }}
+      image: ghcr.io/${{ github.repository }}/${{ matrix.image }}
 
     name: package ${{ matrix.distrib }} ${{ matrix.arch }}
 

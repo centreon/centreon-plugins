@@ -164,66 +164,63 @@ jobs:
         # on the target architecture.
         include:
           - package_extension: rpm
-            image: packaging-plugins-alma8
+            image: packaging:alma8
             distrib: el8
             arch: x86_64
             binary_arch: amd64
           - package_extension: rpm
-            image: packaging-plugins-alma9
+            image: packaging:alma9
             distrib: el9
             arch: x86_64
             binary_arch: amd64
           - package_extension: rpm
-            image: packaging-plugins-alma10
+            image: packaging:alma10
             distrib: el10
             arch: x86_64
             binary_arch: amd64
           - package_extension: deb
-            image: packaging-plugins-bookworm
+            image: packaging:bookworm
             distrib: bookworm
             arch: amd64
             binary_arch: amd64
           - package_extension: deb
-            image: packaging-plugins-bookworm
+            image: packaging:bookworm
             distrib: bookworm
             arch: arm64
             binary_arch: arm64
           - package_extension: deb
-            image: packaging-plugins-trixie
+            image: packaging:trixie
             distrib: trixie
             arch: amd64
             binary_arch: amd64
           - package_extension: deb
-            image: packaging-plugins-trixie
+            image: packaging:trixie
             distrib: trixie
             arch: arm64
             binary_arch: arm64
           - package_extension: deb
-            image: packaging-plugins-jammy
+            image: packaging:jammy
             distrib: jammy
             arch: amd64
             binary_arch: amd64
           - package_extension: deb
-            image: packaging-plugins-jammy
+            image: packaging:jammy
             distrib: jammy
             arch: arm64
             binary_arch: arm64
           - package_extension: deb
-            image: packaging-plugins-noble
+            image: packaging:noble
             distrib: noble
             arch: amd64
             binary_arch: amd64
           - package_extension: deb
-            image: packaging-plugins-noble
+            image: packaging:noble
             distrib: noble
             arch: arm64
             binary_arch: arm64
 
     container:
-      image: ${{ vars.DOCKER_INTERNAL_REGISTRY_URL }}/${{ matrix.image }}
-      credentials:
-        username: ${{ secrets.HARBOR_CENTREON_PULL_USERNAME }}
-        password: ${{ secrets.HARBOR_CENTREON_PULL_TOKEN }}
+      image: ghcr.io/${{ github.repository }}/${{ matrix.image }}
 
     name: Package ${{ matrix.distrib }} ${{ matrix.arch }}
 
