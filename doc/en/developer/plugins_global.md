@@ -828,39 +828,7 @@ Replaced by the [discovery](../../perl/guide/discovery.md) guide.
 
 ## 13. Performances
 
-A monitoring plugin has to do one thing and do it right - it's important to code your plugin with the idea to make
-it as efficient as possible. Keep in mind that your Plugin might run every minute, against a large
-number of devices, so a minor optimization can result in important benefits at scale.
-
-Also think about the 'thing' you're monitoring, it's important to always try to reduce the overhead of a check
-from the monitored object point of view.
-
-### 13.1 Execution time
-
-The most basic way to bench a plugin performance is its execution time. Use the
-`time` command utility to run your check and measure over several runs how it behaves.
-
-### 13.2 Cache
-
-In some cases, it can be interesting to cache some information.
-
-Caching in a local file might save some calls against an API, for example do not authenticate at every check.
-When possible, use the token obtained at the first check and stored in the cache file to only call the
-authentication endpoint when it's absolutely necessary.
-
-More generally, when an identifier, name or anything that would never change across different executions requires a
-request against the third-party system, cache it to optimize single-check processing time.
-
-### 13.3 Algorithm
-
-Optimizing the number of requests against a third-party system can also lie in the check algorithm. Prefer scraping
-the maximum of data in one check and then filter the results programmatically instead of issuing multiple very specific
-requests that would result in longer execution time and greater load on the target system.
-
-### 13.4 Timeout
-
-A Plugin must always include a timeout to avoid never ending checks that might overload your monitoring
-system when something is broken and that, for any reason, the plugin cannot obtain the information.
+Replaced by the [HTTP API](../../perl/guide/http-api.md) (token cache, timeout), [SNMP](../../perl/guide/snmp.md) (index cache) and [command line](../../perl/guide/command-line.md) (timeout) guides.
 
 [Table of contents](#table_of_contents)
 
@@ -868,19 +836,7 @@ system when something is broken and that, for any reason, the plugin cannot obta
 
 ## 14. Security
 
-### 14.1 System commands
-
-If the plugin requires to execute a command at the operating system level, and users can modify the command name or
-its parameters, make sure that nobody can leverage your plugin's capabilities to break the underlying
-system or access sensitive information.
-
-#### 14.2 Dependencies
-
-There is no need to re-invent the wheel: standard centreon-plugins dependencies provide you with the most common
-external libraries that might be required to write a new plugin.
-
-Don't overuse large libraries that might end being unsupported or where some governance modification might lead to
-security problems.
+Replaced by the [command line](../../perl/guide/command-line.md#custom-mode) guide (command overload) and the [packaging layer file](../../../packaging/ARCHITECTURE.md#dependencies) (dependencies).
 
 [Table of contents](#table_of_contents)
 

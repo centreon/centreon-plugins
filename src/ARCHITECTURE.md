@@ -26,10 +26,7 @@ The same product on another protocol is a sibling plugin (`.../snmp/` next to `.
 
 ## A custom mode (HTTP API)
 
-- No `set_options` / `set_defaults`, no check of `output` / `options` in `new`: `script_custom` provides them.
-- Read `$self->{option_results}` directly; redeclare only the defaults that differ from `http.pm`.
-- `centreon::plugins::http->new(%options, default_backend => 'curl')`.
-- `json_decode($content, output => $self->{output}, errstr => ...)` in one call.
+- Structure, HTTP client, authentication and pagination: [HTTP API](../doc/perl/guide/http-api.md).
 - Several custom modes of one plugin (`api.pm`, `cli.pm`) expose the same methods with the same signatures, so one mode supports each `--custommode`.
 
 ## Code rules
@@ -57,6 +54,9 @@ Renaming a metric, a `nlabel`, a label, an instance, an option or a mode, adding
 - [Options and filters](../doc/perl/guide/options-and-filters.md): declaration, declarative validation, `--include-*`/`--exclude-*`.
 - [Help (POD)](../doc/perl/guide/help-pod.md): structure and wording of the help, spellcheck.
 - [Compatibility](../doc/perl/guide/compatibility.md): changing a released plugin, shared code, breaking changes.
+- [SNMP](../doc/perl/guide/snmp.md): standard modes, reading methods, index cache.
+- [HTTP API](../doc/perl/guide/http-api.md): custom mode, authentication, pagination.
+- [Command line](../doc/perl/guide/command-line.md): local or SSH custom mode, SSH backends, output parsing.
 
 ## Reference implementations
 

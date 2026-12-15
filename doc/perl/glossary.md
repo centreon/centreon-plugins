@@ -34,7 +34,8 @@ The terms of the Perl plugins, for anyone reading or writing the code and its do
 | Threshold | Range that turns a value into WARNING or CRITICAL (`10`, `10:`, `~:10`, `@10:20`); a default threshold is set in the counter (`critical_default`). | [`perfdata.pm`](../../src/centreon/plugins/perfdata.pm) |
 | `diff`, `per_second` | Counter computed from the previous run: the difference, or the difference divided by the elapsed time. Needs a statefile. | [`values.pm`](../../src/centreon/plugins/values.pm) |
 | Statefile | File (or Redis key) that keeps data between two runs: previous values, API tokens, index caches. | [`statefile.pm`](../../src/centreon/plugins/statefile.pm) |
-| Index cache | Statefile that keeps the list of SNMP instances (index to name), reloaded after `--reload-cache-time` minutes. | [`os/f5os/snmp/mode/disks.pm`](../../src/os/f5os/snmp/mode/disks.pm) |
+| Index cache | Statefile that keeps the list of SNMP instances (index to name), reloaded after `--reload-cache-time` minutes. | [SNMP](guide/snmp.md#index-cache) |
+| Mapping | Hash of a mode that names the columns of an SNMP table (`name => { oid => ..., map => ... }`), decoded per instance by `map_instance`. | [SNMP](guide/snmp.md#reading) |
 
 ## Discovery
 

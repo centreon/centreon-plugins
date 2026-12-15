@@ -45,6 +45,9 @@ Sequence diagram of a full run: [doc/en/developer/sequence_diagram.mmd](../../..
 - [Metrics](../../../doc/perl/guide/metrics.md): how `output.pm` names the perfdata.
 - [Discovery](../../../doc/perl/guide/discovery.md): how the base classes call `disco_format` and `disco_show`.
 - [Options and filters](../../../doc/perl/guide/options-and-filters.md): how `options.pm` validates and `is_excluded` filters.
+- [SNMP](../../../doc/perl/guide/snmp.md): how a mode reads data with `snmp.pm`.
+- [HTTP API](../../../doc/perl/guide/http-api.md): how a custom mode uses `http.pm` and its backends.
+- [Command line](../../../doc/perl/guide/command-line.md): how a custom mode uses `misc::execute`, `ssh.pm` and its backends.
 
 ## Rules
 
