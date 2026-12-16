@@ -28,7 +28,7 @@
         "uom": "%",
         "min": 0,
         "max": 100,
-        "threshold-suffix": "avg"
+        "threshold-suffix": "average"
       }
     ]
   },

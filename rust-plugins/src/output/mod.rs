@@ -169,66 +169,42 @@ impl<'a> OutputFormatter<'a> {
             })
             .collect::<Vec<String>>()
             .join(" ");
-        match self.status {
-            Status::Ok => {
-                if self.output_formatter.detail_ok {
-                    let detail = self.build_detail(&self.output_formatter.ok);
-                    format!("{} | {}", detail, metrics)
-                } else {
-                    let parser = Parser::new(self.collect, false);
-                    let res = parser.eval_str(&self.output_formatter.ok);
-                    let output = match res {
-                        Ok(output) => match output {
-                            ExprResult::Str(output) => output,
-                            ExprResult::Number(_) => {
-                                error!(
-                                    "Output expression evaluated to a number, expected a string"
-                                );
-                                return "".to_string();
-                            }
-                            ExprResult::StrVector(v) => {
-                                if v.len() == 1 {
-                                    v[0].clone()
-                                } else {
-                                    error!(
-                                        "Output expression evaluated to a vector with more than one element, expected a single string"
-                                    );
-                                    return "".to_string();
-                                }
-                            }
-                            _ => "".to_string(),
-                        },
-                        Err(err) => {
-                            error!("Error evaluating output expression: {:?}", err);
-                            self.output_formatter.ok.clone()
-                        }
-                    };
-                    format!("{} | {}", output, metrics)
-                }
+        let output = self.output_formatter;
+        let (text, detail) = match self.status {
+            Status::Ok => (&output.ok, output.detail_ok),
+            Status::Warning => (&output.warning, output.detail_warning),
+            Status::Critical => (&output.critical, output.detail_critical),
+            Status::Unknown => (&output.unknown, output.detail_unknown),
+        };
+        // the message of every status is a template, with or without the details
+        let text = self.interpolate(text);
+        let message = if detail {
+            self.build_detail(&text)
+        } else {
+            text
+        };
+        format!("{} | {}", message, metrics)
+    }
+
+    /// Replaces the macros of the message `text` by their values.
+    ///
+    /// The text is kept as written when it cannot be evaluated, or when a macro
+    /// holds several values, such as a metric with one value per instance.
+    fn interpolate(&self, text: &str) -> String {
+        match Parser::new(self.collect, false).eval_str(text) {
+            Ok(ExprResult::Str(message)) => message,
+            Ok(ExprResult::StrVector(mut messages)) if messages.len() == 1 => messages.remove(0),
+            Ok(ExprResult::Empty) => String::new(),
+            Ok(other) => {
+                error!(
+                    "Output message '{}' evaluated to {:?}, expected a single string",
+                    text, other
+                );
+                text.to_string()
             }
-            Status::Warning => {
-                if self.output_formatter.detail_warning {
-                    let detail = self.build_detail(&self.output_formatter.warning);
-                    format!("{} | {}", detail, metrics)
-                } else {
-                    format!("{} | {}", self.output_formatter.warning, metrics)
-                }
-            }
-            Status::Critical => {
-                if self.output_formatter.detail_critical {
-                    let detail = self.build_detail(&self.output_formatter.critical);
-                    format!("{} | {}", detail, metrics)
-                } else {
-                    format!("{} | {}", self.output_formatter.critical, metrics)
-                }
-            }
-            Status::Unknown => {
-                if self.output_formatter.detail_unknown {
-                    let detail = self.build_detail(&self.output_formatter.unknown);
-                    format!("{} | {}", detail, metrics)
-                } else {
-                    format!("{} | {}", self.output_formatter.unknown, metrics)
-                }
+            Err(err) => {
+                error!("Error evaluating output message '{}': {:?}", text, err);
+                text.to_string()
             }
         }
     }
@@ -289,6 +265,86 @@ pub fn float_string(val: &f64) -> String {
 
 #[cfg(test)]
 mod test {
+    use super::{Output, OutputFormatter};
+    use crate::{
+        compute::ast::ExprResult,
+        generic::{Perfdata, Status},
+        snmp::SnmpResult,
+    };
+    use std::collections::HashMap;
+
+    fn collect() -> Vec<SnmpResult> {
+        let mut items = HashMap::new();
+        items.insert("aggregations.avg".to_string(), ExprResult::Number(26.0));
+        items.insert(
+            "metrics.core".to_string(),
+            ExprResult::Vector(vec![2.0, 50.0]),
+        );
+        vec![SnmpResult::new(items)]
+    }
+
+    fn metrics() -> Vec<Perfdata<'static>> {
+        [
+            ("0#core", 2.0, Status::Ok),
+            ("1#core", 50.0, Status::Warning),
+        ]
+        .into_iter()
+        .map(|(name, value, status)| Perfdata {
+            name: name.to_string(),
+            value,
+            uom: "%",
+            min: None,
+            max: None,
+            warning: Some("40"),
+            critical: None,
+            status: Some(status),
+        })
+        .collect()
+    }
+
+    fn render(status: Status, output: &Output) -> String {
+        let collect = collect();
+        let metrics = metrics();
+        OutputFormatter::new(status, &collect, &metrics, output).to_string()
+    }
+
+    #[test]
+    fn the_message_of_every_status_is_a_template() {
+        let mut output = Output::new();
+        output.ok = "OK: average {aggregations.avg}%".to_string();
+        output.warning = "WARNING: average {aggregations.avg}%, ".to_string();
+        output.critical = "CRITICAL: average {aggregations.avg}%".to_string();
+        output.detail_critical = false;
+        let perfdata = "| 0#core=2%;40;;; 1#core=50%;40;;;";
+        assert_eq!(
+            render(Status::Ok, &output),
+            format!("OK: average 26% {perfdata}")
+        );
+        assert_eq!(
+            render(Status::Warning, &output),
+            format!("WARNING: average 26%, 1#core is 50% {perfdata}")
+        );
+        assert_eq!(
+            render(Status::Critical, &output),
+            format!("CRITICAL: average 26% {perfdata}")
+        );
+
+        output.ok = "OK: average {aggregations.avg}% - ".to_string();
+        output.detail_ok = true;
+        assert_eq!(
+            render(Status::Ok, &output),
+            format!("OK: average 26% - 0#core is 2%, 1#core is 50% {perfdata}")
+        );
+    }
+
+    #[test]
+    fn a_message_that_cannot_be_evaluated_is_kept_as_written() {
+        let mut output = Output::new();
+        // one value per instance
+        output.critical = "CRITICAL: {metrics.core}".to_string();
+        output.detail_critical = false;
+        assert!(render(Status::Critical, &output).starts_with("CRITICAL: {metrics.core} |"));
+    }
 
     #[test]
     fn test_float_string() {

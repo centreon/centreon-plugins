@@ -48,18 +48,18 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Macro name under which the collected value is exposed to expressions.\n\nWithout `labels`, the value is referenced as `{name}`: a scalar for a `Get` query, a vector (one entry per row) for a `Walk`.\nWith `labels`, one macro per label is created instead, named `{name.<label>}`.",
+          "description": "Macro name under which the collected value is exposed to expressions.\n\nWithout `labels`, the value is referenced as `{name}`: a scalar for a `Get` query, a vector (one entry per row) for a `Walk`.\nWith `labels`, one macro per label is created instead, named `{name.<label>}`.\n\nThe name also identifies the query on the command line (`--oid-<name>`, `--set collect.snmp[<name>].oid=...`), so it must be unique within the collection: `--check-format` warns otherwise. The name itself cannot be overridden from the command line.",
           "minLength": 1,
           "examples": ["hrSystemUptime", "storage", "memory_used"]
         },
         "oid": {
           "type": "string",
-          "description": "OID to query, in numeric dotted form. A leading dot is accepted and ignored.\n\nFor a `Get` query this must be a leaf OID (index included, usually ending in `.0`); for a `Walk` it is the root of the subtree to traverse.",
+          "description": "OID to query, in numeric dotted form. A leading dot is accepted and ignored.\n\nFor a `Get` query this must be a leaf OID (index included, usually ending in `.0`); for a `Walk` it is the root of the subtree to traverse.\n\nCan be overridden from the command line with `--oid-<name>` or `--set collect.snmp[<name>].oid=...`, by a numeric OID of at least 5 arcs.",
           "pattern": "^\\.?[0-9]+(\\.[0-9]+)*$",
           "examples": ["1.3.6.1.2.1.1.1.0", ".1.3.6.1.2.1.25.1.1.0", "1.3.6.1.2.1.25.2.3.1"]
         },
         "query": {
-          "description": "Kind of SNMP operation. Values are case sensitive.",
+          "description": "Kind of SNMP operation. Values are case sensitive.\n\nCannot be overridden from the command line.",
           "type": "string",
           "enum": ["Get", "Walk"],
           "anyOf": [
@@ -69,7 +69,7 @@
         },
         "labels": {
           "type": "object",
-          "description": "Splits a `Walk` over a table into one named macro per column. Only meaningful with `\"query\": \"Walk\"`.\n\nEach key is the column part of the OID — the walked OID minus its trailing row index — matched as a suffix, so both `\".2\"` and `\"2\"` select column 2. Each value is the label appended to the query name, giving the macro `{<name>.<label>}`.\n\nExample: walking `1.3.6.1.2.1.25.2.3.1` under the name `storage` with `{\".3\": \"description\", \".6\": \"used\"}` yields the vectors `{storage.description}` and `{storage.used}`, aligned row by row.",
+          "description": "Splits a `Walk` over a table into one named macro per column. Only meaningful with `\"query\": \"Walk\"`.\n\nEach key is the column part of the OID — the walked OID minus its trailing row index — matched as a suffix, so both `\".2\"` and `\"2\"` select column 2. Each value is the label appended to the query name, giving the macro `{<name>.<label>}`.\n\nExample: walking `1.3.6.1.2.1.25.2.3.1` under the name `storage` with `{\".3\": \"description\", \".6\": \"used\"}` yields the vectors `{storage.description}` and `{storage.used}`, aligned row by row.\n\nCannot be overridden from the command line.",
           "propertyNames": { "pattern": "^\\.?[0-9]+(\\.[0-9]+)*$" },
           "additionalProperties": {
             "type": "string",
@@ -108,13 +108,13 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Metric name, reported in the perfdata and used to reference the result as `{metrics.<name>}` or `{aggregations.<name>}`.\n\nFor a metric that exist for multiple instances (with `Walk` queries), the perfdata is named `'<instance>#<name>'`, the instance's name being specified under the `prefix` attribute.",
+          "description": "Metric name, reported in the perfdata and used to reference the result as `{metrics.<name>}` or `{aggregations.<name>}`.\n\nFor a metric that exist for multiple instances (with `Walk` queries), the perfdata is named `'<instance>#<name>'`, the instance's name being specified under the `prefix` attribute. A metric computing a single value from `Get` queries only has no instance: its perfdata is named `<name>`.\n\nThe perfdata can be renamed from the command line (`--name-<suffix>` or `--set compute.metrics[<suffix>].name=...` (`compute.aggregations[<suffix>]` for an aggregation), see `threshold-suffix`), by letters, digits, `.`, `_`, `-` and `/`, unless another element already reports that perfdata name. The metric keeps this name in the expressions, and the overrides keep designating it by its `threshold-suffix`.",
           "minLength": 1,
           "examples": ["storage.usage.bytes", "system.uptime.seconds"]
         },
         "value": {
           "$ref": "#/$defs/expression",
-          "description": "Expression producing the metric value. A scalar expression yields one perfdata; a vector expression (a `Walk` macro, or an arithmetic combination of vectors) yields one perfdata per row.\n\nSyntax: numbers, `+ - * /`, parentheses, macros in braces (`{storage.used}`), and the functions `Average(...)`, `Min(...)` and `Max(...)`, which reduce a vector macro to a scalar.",
+          "description": "Expression producing the metric value. A scalar expression yields one perfdata; a vector expression (a `Walk` macro, or an arithmetic combination of vectors) yields one perfdata per row.\n\nSyntax: numbers, `+ - * /`, parentheses, macros in braces (`{storage.used}`), and the functions `Average(...)`, `Min(...)` and `Max(...)`, which reduce a vector macro to a scalar.\n\nCan be overridden from the command line with `--value-<suffix>` or `--set compute.metrics[<suffix>].value=...` (`compute.aggregations[<suffix>]` for an aggregation) (see `threshold-suffix`), by an expression of at most 512 characters whose macros are defined.",
           "examples": [
             "{storage.used} * {storage.allocation_units}",
             "100 * {storage.used} / {storage.size}",
@@ -123,44 +123,46 @@
         },
         "prefix": {
           "type": "string",
-          "description": "Template naming the instances to use as a prefix for the perfdata names (cf. the `name` attribute). Usually based on a macros from the `labels` section in the definition of a `Walk` collect section.\n\nThe `--filter-in` and `--filter-out` command-line arguments will filter by matching this interpolated string to include or exclude elements.\n\nThis attribute is only interpolated for a metric coming out of a `Walk`. When it comes from a `Get` or an aggregation, the string is used as defined in the `name` attribute.\n\nWhen omitted, instances are numbered from 0.",
+          "description": "Template naming the instances to use as a prefix for the perfdata names (cf. the `name` attribute). Usually based on a macros from the `labels` section in the definition of a `Walk` collect section.\n\nThe `--filter-in` and `--filter-out` command-line arguments will filter by matching this interpolated string to include or exclude elements.\n\nThis attribute is only interpolated for a metric coming out of a `Walk`. When it comes from a `Get` or an aggregation, the string is used as defined in the `name` attribute.\n\nWhen omitted, the instances of a metric reading a `Walk` are numbered from 0, even when the table has a single row. A metric reading `Get` queries only has no instance, and its perfdata is named after the metric alone.\n\nCannot be overridden from the command line.",
           "examples": ["{storage.description}", "{inodes.path}"]
         },
         "uom": {
           "type": "string",
-          "description": "Unit of measurement linked to the current perfdata, as defined by the Monitoring Plugins guidelines. Empty by default (dimensionless).",
+          "description": "Unit of measurement linked to the current perfdata, as defined by the Monitoring Plugins guidelines. Empty by default (dimensionless).\n\nCan be overridden from the command line with `--uom-<suffix>` or `--set compute.metrics[<suffix>].uom=...` (`compute.aggregations[<suffix>]` for an aggregation), by letters, `%` and `/` only.",
 
           "default": "",
           "examples": ["", "%", "B", "s", "ms", "c"]
         },
         "min": {
           "type": "number",
-          "description": "Static lower bound reported in the perfdata. Ignored when `min_expr` is set."
+          "description": "Static lower bound reported in the perfdata. Ignored when `min_expr` is set.\n\nCan be overridden from the command line with `--min-<suffix>` or `--set compute.metrics[<suffix>].min=...` (`compute.aggregations[<suffix>]` for an aggregation), which also removes `min_expr` so that the value given is the one reported."
         },
         "min_expr": {
           "$ref": "#/$defs/expression",
-          "description": "Expression computing the lower bound reported in the perfdata. Takes precedence over `min`."
+          "description": "Expression computing the lower bound reported in the perfdata. Takes precedence over `min`, unless `min` is overridden from the command line.\n\nCan be overridden from the command line with `--set compute.metrics[<suffix>].min_expr=...` (`compute.aggregations[<suffix>]` for an aggregation), as `value`."
         },
         "max": {
           "type": "number",
-          "description": "Static upper bound reported in the perfdata. Ignored when `max_expr` is set."
+          "description": "Static upper bound reported in the perfdata. Ignored when `max_expr` is set.\n\nCan be overridden from the command line with `--max-<suffix>` or `--set compute.metrics[<suffix>].max=...` (`compute.aggregations[<suffix>]` for an aggregation), which also removes `max_expr` so that the value given is the one reported."
         },
         "max_expr": {
           "$ref": "#/$defs/expression",
-          "description": "Expression computing the upper bound reported in the perfdata. Takes precedence over `max`.",
+          "description": "Expression computing the upper bound reported in the perfdata. Takes precedence over `max`, unless `max` is overridden from the command line.\n\nCan be overridden from the command line with `--set compute.metrics[<suffix>].max_expr=...` (`compute.aggregations[<suffix>]` for an aggregation), as `value`.",
           "examples": ["{storage.size} * {storage.allocation_units}"]
         },
         "threshold-suffix": {
           "type": "string",
-          "description": "Exposes the metric on the command line as `--warning-<suffix>` and `--critical-<suffix>`; those options override the `warning` and `critical` fields below. Metrics without a suffix cannot be thresholded from the command line.\n\nThe suffixes of a collection are listed by `--list-counters`.",
+          "description": "Exposes the metric on the command line as `--warning-<suffix>` and `--critical-<suffix>`; those options override the `warning` and `critical` fields below. The suffix also identifies the metric in the other command-line overrides (`--value-<suffix>`, `--uom-<suffix>`, `--name-<suffix>`, `--min-<suffix>`, `--max-<suffix>`, `--set compute.metrics[<suffix>].<field>=...` or `--set compute.aggregations[<suffix>].<field>=...`): metrics without a suffix cannot be overridden from the command line, and the name of a metric never designates it. Metrics and aggregations are identified together, so a suffix must not be the suffix of another metric or aggregation: `--check-format` warns otherwise, and the overrides using it are refused.\n\nThe suffix itself cannot be overridden from the command line.\n\nThe expressions and the output keep designating the metric by its `name` (`{metrics.<name>}`): the name identifies it in the collection, the suffix names its options.\n\n`--list-counters` lists the options of each metric, by its suffix, and the macros each section of the collection can read.",
           "minLength": 1,
           "examples": ["usage", "prct", "seconds"]
         },
         "warning": {
-          "$ref": "#/$defs/threshold"
+          "$ref": "#/$defs/threshold",
+          "description": "Warning threshold of the metric. Without it, the metric never reaches the WARNING status.\n\nCan be overridden from the command line with `--warning-<suffix>` or `--set compute.metrics[<suffix>].warning=...` (`compute.aggregations[<suffix>]` for an aggregation), by a threshold in the format above. An empty value leaves it unchanged."
         },
         "critical": {
-          "$ref": "#/$defs/threshold"
+          "$ref": "#/$defs/threshold",
+          "description": "Critical threshold of the metric. Without it, the metric never reaches the CRITICAL status.\n\nCan be overridden from the command line with `--critical-<suffix>` or `--set compute.metrics[<suffix>].critical=...` (`compute.aggregations[<suffix>]` for an aggregation), by a threshold in the format above. An empty value leaves it unchanged."
         }
       }
     },
@@ -177,65 +179,65 @@
     },
     "output": {
       "title": "Output stage",
-      "description": "Status messages and separators used to render the plugin output. The whole object is optional; every field falls back to its default: a generic message in case the state is OK, the details of non-OK metrics otherwise.\n\nMessages are templates: `{metrics.<name>}` and `{aggregations.<name>}` are replaced by the computed values.",
+      "description": "Status messages and separators used to render the plugin output. The whole object is optional; every field falls back to its default: a generic message in case the state is OK, the details of non-OK metrics otherwise.\n\nMessages are templates, in every status and whether the details are appended or not: `{aggregations.<name>}` and the macros of the `collect` section holding a single value are replaced by their value. A message holding a macro with several values, such as `{metrics.<name>}` with one value per instance, is reported as written.\n\nEvery field but `instance_separator` can be overridden from the command line with `--output-<field>` (dashes for underscores, e.g. `--output-detail-ok`) or `--set output.<field>=...`. The texts given that way cannot contain `|` or line breaks.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "ok": {
           "type": "string",
-          "description": "Message reported when every metric is within its thresholds.",
+          "description": "Message reported when every metric is within its thresholds.\n\nCan be overridden from the command line with `--output-ok` or `--set output.ok=...`, by a text without `|` or line breaks.",
           "default": "OK: Everything is ok ",
           "examples": ["OK: Uptime: {aggregations.system.uptime.seconds}s"]
         },
         "detail_ok": {
           "type": "boolean",
-          "description": "Append the per-instance detail of the metrics to the OK message.",
+          "description": "Append the per-instance detail of the metrics to the OK message.\n\nCan be overridden from the command line with `--output-detail-ok` or `--set output.detail_ok=...`, by `true` or `false`.",
           "default": false
         },
         "warning": {
           "type": "string",
-          "description": "Prefix of the message reported when the worst status is WARNING.",
+          "description": "Prefix of the message reported when the worst status is WARNING.\n\nCan be overridden from the command line with `--output-warning` or `--set output.warning=...`, by a text without `|` or line breaks.",
           "default": "WARNING: "
         },
         "detail_warning": {
           "type": "boolean",
-          "description": "Append the detail of the metrics in alert to the WARNING message.",
+          "description": "Append the detail of the metrics in alert to the WARNING message.\n\nCan be overridden from the command line with `--output-detail-warning` or `--set output.detail_warning=...`, by `true` or `false`.",
           "default": true
         },
         "critical": {
           "type": "string",
-          "description": "Prefix of the message reported when the worst status is CRITICAL.",
+          "description": "Prefix of the message reported when the worst status is CRITICAL.\n\nCan be overridden from the command line with `--output-critical` or `--set output.critical=...`, by a text without `|` or line breaks.",
           "default": "CRITICAL: "
         },
         "detail_critical": {
           "type": "boolean",
-          "description": "Append the detail of the metrics in alert to the CRITICAL message.",
+          "description": "Append the detail of the metrics in alert to the CRITICAL message.\n\nCan be overridden from the command line with `--output-detail-critical` or `--set output.detail_critical=...`, by `true` or `false`.",
           "default": true
         },
         "unknown": {
           "type": "string",
-          "description": "Prefix of the message reported when the worst status is UNKNOWN.",
+          "description": "Prefix of the message reported when the worst status is UNKNOWN.\n\nCan be overridden from the command line with `--output-unknown` or `--set output.unknown=...`, by a text without `|` or line breaks.",
           "default": "UNKNOWN: "
         },
         "detail_unknown": {
           "type": "boolean",
-          "description": "Append the detail of the metrics in alert to the UNKNOWN message.",
+          "description": "Append the detail of the metrics in alert to the UNKNOWN message.\n\nCan be overridden from the command line with `--output-detail-unknown` or `--set output.detail_unknown=...`, by `true` or `false`.",
           "default": true
         },
         "no_data": {
           "type": "string",
-          "description": "Message reported when no metric is left once `--filter-in` / `--filter-out` have been applied. The status given by the `--no-data-status` command-line option (either `ok`, `warning`, `critical`, `unknown` (default) is prepended to it.",
+          "description": "Message reported when no metric is left once `--filter-in` / `--filter-out` have been applied. The status given by the `--no-data-status` command-line option (either `ok`, `warning`, `critical`, `unknown` (default) is prepended to it.\n\nCan be overridden from the command line with `--output-no-data` or `--set output.no_data=...`, by a text without `|` or line breaks.",
           "default": "No data matching the filters",
           "examples": ["No process matching the filters"]
         },
         "instance_separator": {
           "type": "string",
-          "description": "String inserted between two instances in the detail message.",
+          "description": "String inserted between two instances in the detail message.\n\nCannot be overridden from the command line.",
           "default": " - "
         },
         "metric_separator": {
           "type": "string",
-          "description": "String inserted between two metrics of the same instance in the detail message.",
+          "description": "String inserted between two metrics of the same instance in the detail message.\n\nCan be overridden from the command line with `--output-metric-separator` or `--set output.metric_separator=...`, by a text without `|` or line breaks.",
           "default": ", "
         }
       }

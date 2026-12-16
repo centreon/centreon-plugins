@@ -33,9 +33,10 @@ pub mod error;
 
 use self::error::Result;
 use crate::{
-    compute::{Compute, Parser, ast::ExprResult, threshold::Threshold},
+    compute::{Compute, Metric, Parser, ast::ExprResult, macros, threshold::Threshold},
     output::{Output, OutputFormatter},
-    snmp::{SnmpResult, snmp_bulk_get, snmp_bulk_walk, snmp_bulk_walk_with_labels},
+    overrides,
+    snmp::{SnmpResult, snmp_bulk_walk, snmp_bulk_walk_with_labels, snmp_get},
 };
 use log::{debug, trace};
 use regex::Regex;
@@ -192,6 +193,19 @@ pub struct Command {
 }
 
 impl Command {
+    /// Tells whether an expression reads a value collected by a walk, directly or through
+    /// one of its labels (`{name.label}`), and so yields one value per instance of a table.
+    fn reads_a_walk(&self, expr: &str) -> bool {
+        macros(expr).any(|name| {
+            self.collect.snmp.iter().any(|s| {
+                matches!(s.query, QueryType::Walk)
+                    && name
+                        .strip_prefix(s.name.as_str())
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+            })
+        })
+    }
+
     /// Checks that this plugin supports the format version the collection targets.
     ///
     /// # Errors
@@ -241,62 +255,6 @@ fn compute_status(value: &f64, warn: &Option<String>, crit: &Option<String>) -> 
 }
 
 impl Command {
-    /// Sets the warning threshold for the metric identified by `name`
-    /// (matched against `threshold_suffix` in the compute config).
-    pub fn add_warning(&mut self, name: &str, value: String) {
-        if let Some(metric) =
-            self.compute
-                .metrics
-                .iter_mut()
-                .find(|metric| match &metric.threshold_suffix {
-                    Some(suffix) => suffix == name,
-                    None => false,
-                })
-        {
-            debug!("Adding warning to metric {}", metric.name);
-            metric.warning = Some(value);
-        } else if let Some(aggregations) = self.compute.aggregations.as_mut()
-            && let Some(metric) =
-                aggregations
-                    .iter_mut()
-                    .find(|metric| match &metric.threshold_suffix {
-                        Some(suffix) => suffix == name,
-                        None => false,
-                    })
-        {
-            debug!("Adding warning to aggregation metric {}", metric.name);
-            metric.warning = Some(value);
-        }
-    }
-
-    /// Sets the critical threshold for the metric identified by `name`
-    /// (matched against `threshold_suffix` in the compute config).
-    pub fn add_critical(&mut self, name: &str, value: String) {
-        if let Some(metric) =
-            self.compute
-                .metrics
-                .iter_mut()
-                .find(|metric| match &metric.threshold_suffix {
-                    Some(suffix) => suffix == name,
-                    None => false,
-                })
-        {
-            metric.critical = Some(value);
-            debug!("Adding critical to metric {}", metric.name);
-        } else if let Some(aggregations) = self.compute.aggregations.as_mut()
-            && let Some(metric) =
-                aggregations
-                    .iter_mut()
-                    .find(|metric| match &metric.threshold_suffix {
-                        Some(suffix) => suffix == name,
-                        None => false,
-                    })
-        {
-            debug!("Adding critical to aggregation metric {}", metric.name);
-            metric.critical = Some(value);
-        }
-    }
-
     /// Formats raw SNMP response for simple display
     fn format_raw_response(&self, collect: &[SnmpResult]) -> Result<CmdResult> {
         let mut lines = Vec::new();
@@ -381,8 +339,20 @@ impl Command {
         }
 
         if !to_get.is_empty() {
-            let r = snmp_bulk_get(target, version, community, 1, 1, &to_get, &get_name);
-            collect.push(r?);
+            let r = snmp_get(target, version, community, &to_get, &get_name)?;
+            // a leaf the device does not hold would otherwise be computed as 0, a value
+            // nobody could tell from a real one
+            if let Some((name, oid)) = get_name
+                .iter()
+                .zip(&to_get)
+                .find(|(name, _)| !r.items.contains_key(**name))
+            {
+                return Err(error::Error::NoSuchOid {
+                    name: name.to_string(),
+                    oid: oid.to_string(),
+                });
+            }
+            collect.push(r);
         }
         if collect.is_empty() {
             return Err(error::Error::EmptyResponse {});
@@ -423,7 +393,6 @@ impl Command {
             return self.format_raw_response(&collect);
         }
 
-        let mut idx: u32 = 0;
         let mut metrics = vec![];
         let mut my_res = SnmpResult::new(HashMap::new());
         let mut status = Status::Ok;
@@ -495,11 +464,8 @@ impl Command {
                         let instance_name = match &prefix_str {
                             ExprResult::StrVector(v) => v.get(i).cloned().unwrap_or_default(),
                             ExprResult::Str(s) => s.to_string(),
-                            ExprResult::Empty => {
-                                let res = idx.to_string();
-                                idx += 1;
-                                res
-                            }
+                            // each metric numbers its own instances, as the rows of the table
+                            ExprResult::Empty => i.to_string(),
                             _ => {
                                 return Err(error::Error::InvalidJSON {
                                     message: format!(
@@ -519,7 +485,7 @@ impl Command {
                             continue;
                         }
                         // and now concatenate to form the full perfdata
-                        let name = format!("'{}#{}'", instance_name, metric.name);
+                        let name = format!("'{}#{}'", instance_name, metric.perfdata_name());
                         let current_status =
                             compute_status(item, &metric.warning, &metric.critical)?;
                         status = worst(status, current_status);
@@ -540,25 +506,31 @@ impl Command {
                     }
                 }
                 ExprResult::Number(s) => {
-                    let name = match &metric.prefix {
-                        Some(prefix) => {
-                            format!("{}#{}", prefix, metric.name)
-                        }
-                        None => {
-                            let res = format!("{}#{}", idx, metric.name);
-                            idx += 1;
-                            res
-                        }
+                    // a value read from a table keeps its instance, even when the table
+                    // has a single row; a leaf read by a Get has none to tell apart, so it
+                    // is named after the metric alone
+                    let instance = match &metric.prefix {
+                        Some(prefix) => Some(prefix.to_string()),
+                        None if self.reads_a_walk(&metric.value) => Some("0".to_string()),
+                        None => None,
                     };
+                    let with_instance = |name: &str| match &instance {
+                        Some(instance) => format!("{instance}#{name}"),
+                        None => name.to_string(),
+                    };
+                    // filtered on the name of the collection, so that a filter given on
+                    // the command line does not depend on a renaming
+                    let filtered = with_instance(&metric.name);
                     if !re_in.is_empty() {
                         // If one filter is matched, we keep the metric
-                        if !re_in.iter().any(|re| re.is_match(&name)) {
+                        if !re_in.iter().any(|re| re.is_match(&filtered)) {
                             continue;
                         }
                     }
-                    if !re_out.is_empty() && re_out.iter().any(|re| re.is_match(&name)) {
+                    if !re_out.is_empty() && re_out.iter().any(|re| re.is_match(&filtered)) {
                         continue;
                     }
+                    let name = with_instance(metric.perfdata_name());
                     let current_status = compute_status(s, &metric.warning, &metric.critical)?;
                     status = worst(status, current_status);
                     let w = metric.warning.as_deref();
@@ -686,16 +658,12 @@ impl Command {
                 })?;
                 match &value {
                     ExprResult::Vector(v) => {
-                        for item in v {
+                        for (i, item) in v.iter().enumerate() {
                             let name = match &metric.prefix {
                                 Some(prefix) => {
-                                    format!("{:?}#{}", prefix, metric.name)
+                                    format!("{:?}#{}", prefix, metric.perfdata_name())
                                 }
-                                None => {
-                                    let res = format!("{}#{}", idx, metric.name);
-                                    idx += 1;
-                                    res
-                                }
+                                None => format!("{}#{}", i, metric.perfdata_name()),
                             };
                             let current_status =
                                 compute_status(item, &metric.warning, &metric.critical)?;
@@ -717,7 +685,7 @@ impl Command {
                         }
                     }
                     ExprResult::Number(s) => {
-                        let name = &metric.name;
+                        let name = metric.perfdata_name();
                         let current_status = compute_status(s, &metric.warning, &metric.critical)?;
                         status = worst(status, current_status);
                         let w = metric.warning.as_deref();
@@ -758,33 +726,159 @@ impl Command {
         Ok(CmdResult { status, output })
     }
 
-    /// Lists all available metrics
-    pub fn list_counters(&self) {
-        println!("Available metrics:");
-
-        if !self.compute.metrics.is_empty() {
-            for metric in &self.compute.metrics {
-                let suffix = metric.threshold_suffix.as_deref().unwrap_or("(no suffix)");
-                println!(
-                    "  {} (--warning-{}, --critical-{})",
-                    metric.name, suffix, suffix
-                );
+    /// Describes the collection for `--list-counters`: its SNMP queries, metrics and
+    /// aggregations with the command-line options that override them, the options of
+    /// the output, the macros each section of the collection can read, the overrides
+    /// `applied` from the command line, then tips on reading the list.
+    #[must_use]
+    pub fn list_counters(&self, applied: &[String]) -> String {
+        let mut lines = vec!["SNMP queries:".to_string()];
+        for snmp in &self.collect.snmp {
+            lines.push(format!(
+                "  {}: {:?} {} (OID can be overridden using options: --oid-{}=<OID> or --set collect.snmp[{}].oid=<OID>)",
+                snmp.name, snmp.query, snmp.oid, snmp.name, snmp.name
+            ));
+        }
+        let aggregations = self.compute.aggregations.as_deref().unwrap_or_default();
+        for (title, array, elements) in [
+            ("Metrics:", "metrics", self.compute.metrics.as_slice()),
+            ("Aggregations:", "aggregations", aggregations),
+        ] {
+            if !elements.is_empty() {
+                lines.push(title.to_string());
+                lines.extend(elements.iter().flat_map(|e| element_lines(array, e)));
             }
         }
+        let output_fields: Vec<_> = overrides::overridable_fields("output.").collect();
+        lines.push("Output:".to_string());
+        lines.push(format!(
+            "  can be overridden using options: {}",
+            output_fields
+                .iter()
+                .map(|field| format!("--output-{}", field.replace('_', "-")))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+        lines.push(format!(
+            "  or using: --set output.<field>=<VALUE>, where <field> is one of: {}",
+            output_fields.join(", ")
+        ));
 
-        if let Some(aggregations) = self.compute.aggregations.as_ref()
-            && !aggregations.is_empty()
-        {
-            println!("Aggregations:");
-            for metric in aggregations {
-                let suffix = metric.threshold_suffix.as_deref().unwrap_or("(no suffix)");
-                println!(
-                    "  {} (--warning-{}, --critical-{})",
-                    metric.name, suffix, suffix
-                );
-            }
+        // the macros available grow along the run: the collected values, then the
+        // metrics, then the aggregations, which the output reads all together
+        let collected = self.collected_macros();
+        let metrics: Vec<String> = self
+            .compute
+            .metrics
+            .iter()
+            .map(|m| {
+                let per_instance = m.prefix.is_some() || self.reads_a_walk(&m.value);
+                with_instances(format!("{{metrics.{}}}", m.name), per_instance)
+            })
+            .collect();
+        let aggregated: Vec<String> = aggregations
+            .iter()
+            .map(|m| format!("{{aggregations.{}}}", m.name))
+            .collect();
+        lines.push("Macros:".to_string());
+        if !metrics.is_empty() {
+            lines.push(format!(
+                "  in compute.metrics (value, prefix, min_expr, max_expr), the following macros may be used: {}",
+                collected.join(", ")
+            ));
         }
+        if !aggregations.is_empty() {
+            lines.push(format!(
+                "  in compute.aggregations, the following macros may be used: {}",
+                [collected.as_slice(), &metrics].concat().join(", ")
+            ));
+        }
+        lines.push(format!(
+            "  in output, the following macros may be used: {}",
+            [collected.as_slice(), &metrics, &aggregated]
+                .concat()
+                .join(", ")
+        ));
+        if !applied.is_empty() {
+            lines.push("Applied overrides:".to_string());
+            lines.extend(applied.iter().map(|line| format!("  {line}")));
+        }
+        lines.extend(TIPS.iter().map(|tip| tip.to_string()));
+        lines.iter().map(|line| format!("{line}\n")).collect()
     }
+
+    /// Returns the macros of the collected values: one per SNMP query, or one per
+    /// label of a labeled walk (`{name.label}`), labels sorted by name.
+    fn collected_macros(&self) -> Vec<String> {
+        self.collect
+            .snmp
+            .iter()
+            .flat_map(|snmp| {
+                let per_instance = matches!(snmp.query, QueryType::Walk);
+                let mut names: Vec<String> = match &snmp.labels {
+                    Some(labels) => labels
+                        .values()
+                        .map(|label| format!("{}.{}", snmp.name, label))
+                        .collect(),
+                    None => vec![snmp.name.clone()],
+                };
+                names.sort();
+                names
+                    .into_iter()
+                    .map(move |name| with_instances(format!("{{{name}}}"), per_instance))
+            })
+            .collect()
+    }
+}
+
+/// Closes the `--list-counters` output with the rules its lines rely on.
+const TIPS: &[&str] = &[
+    "Tips:",
+    "  - Macros designate a metric or an aggregation by its name, options by its threshold suffix.",
+    "  - A macro holding one value per instance is left as written in the output messages.",
+    "  - An option given an empty value changes nothing, so that a service template can pass every macro.",
+    "  - --check-format and --list-counters show the overrides applied by the options given along with them.",
+];
+
+/// Marks a macro holding one value per instance of a table.
+fn with_instances(name: String, per_instance: bool) -> String {
+    if per_instance {
+        format!("{name} (per instance)")
+    } else {
+        name
+    }
+}
+
+/// Describes a metric or an aggregation for `--list-counters`: its name, the
+/// perfdata name given on the command line if any, then its shortcuts and the
+/// fields `--set` overrides, all designating it by its threshold suffix.
+fn element_lines(array: &str, metric: &Metric) -> Vec<String> {
+    let renamed = match &metric.perfdata_name {
+        Some(perfdata_name) => format!(" [perfdata renamed to: {perfdata_name}]"),
+        None => String::new(),
+    };
+    let Some(suffix) = metric.threshold_suffix.as_deref() else {
+        return vec![format!(
+            "  {}{renamed} (no threshold suffix: cannot be overridden)",
+            metric.name
+        )];
+    };
+    let fields: Vec<_> = overrides::overridable_fields(&format!("compute.{array}[*].")).collect();
+    vec![
+        format!("  {}{renamed} (threshold suffix: {suffix})", metric.name),
+        format!(
+            "    can be overridden using options: {}",
+            overrides::ELEMENT_SHORTCUTS
+                .iter()
+                .map(|field| format!("--{field}-{suffix}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        format!(
+            "    or using: --set compute.{array}[{suffix}].<field>=<VALUE>, where <field> is one of: {}",
+            fields.join(", ")
+        ),
+    ]
 }
 
 #[cfg(test)]
@@ -806,6 +900,30 @@ mod tests {
         .unwrap_or_else(|e| panic!("{path}: {e}"));
 
         assert_eq!(schema["$id"].as_str(), Some(schema_url().as_str()));
+    }
+
+    #[test]
+    fn only_the_values_of_a_walk_are_instances_of_a_table() {
+        let command: Command = serde_json::from_str(
+            r#"{
+                "format_version": 0,
+                "collect": { "snmp": [
+                    { "name": "uptime", "oid": ".1.3.6.1.2.1.1.3.0", "query": "Get" },
+                    { "name": "cpu", "oid": ".1.3.6.1.2.1.25.3.3.1.2", "query": "Walk" },
+                    { "name": "storage", "oid": ".1.3.6.1.2.1.25.2.3.1", "query": "Walk",
+                      "labels": { "6": "used" } }
+                ] },
+                "compute": { "metrics": [] }
+            }"#,
+        )
+        .unwrap();
+
+        assert!(!command.reads_a_walk("{uptime} / 100"));
+        assert!(!command.reads_a_walk("42"));
+        assert!(command.reads_a_walk("{uptime} + {cpu}"));
+        assert!(command.reads_a_walk("{storage.used}"));
+        // a name that only starts like the one of a walk is another macro
+        assert!(!command.reads_a_walk("{cpus}"));
     }
 
     #[test]
@@ -842,5 +960,60 @@ mod tests {
             err,
             error::Error::InvalidStatus { ref value } if value == "pending"
         ));
+    }
+
+    #[test]
+    fn the_counters_list_the_options_and_the_macros_of_each_section() {
+        let command: Command = serde_json::from_str(
+            r#"{
+                "format_version": 0,
+                "collect": { "snmp": [
+                    { "name": "uptime", "oid": ".1.3.6.1.2.1.1.3.0", "query": "Get" },
+                    { "name": "storage", "oid": ".1.3.6.1.2.1.25.2.3.1", "query": "Walk",
+                      "labels": { "6": "used", "5": "size" } }
+                ] },
+                "compute": {
+                    "metrics": [
+                        { "name": "storage.usage.bytes", "value": "{storage.used}",
+                          "threshold-suffix": "bytes" },
+                        { "name": "uptime.seconds", "value": "{uptime} / 100" }
+                    ],
+                    "aggregations": [
+                        { "name": "total.bytes", "value": "Sum({metrics.storage.usage.bytes})",
+                          "threshold-suffix": "total" }
+                    ]
+                }
+            }"#,
+        )
+        .unwrap();
+        let listed = command.list_counters(&["output.ok = \"done\"".to_string()]);
+        let expected: Vec<&str> = vec![
+            "SNMP queries:",
+            "  uptime: Get .1.3.6.1.2.1.1.3.0 (OID can be overridden using options: --oid-uptime=<OID> or --set collect.snmp[uptime].oid=<OID>)",
+            "  storage: Walk .1.3.6.1.2.1.25.2.3.1 (OID can be overridden using options: --oid-storage=<OID> or --set collect.snmp[storage].oid=<OID>)",
+            "Metrics:",
+            "  storage.usage.bytes (threshold suffix: bytes)",
+            "    can be overridden using options: --warning-bytes, --critical-bytes, --value-bytes, --uom-bytes, --name-bytes, --min-bytes, --max-bytes",
+            "    or using: --set compute.metrics[bytes].<field>=<VALUE>, where <field> is one of: value, min_expr, max_expr, name, uom, min, max, warning, critical",
+            "  uptime.seconds (no threshold suffix: cannot be overridden)",
+            "Aggregations:",
+            "  total.bytes (threshold suffix: total)",
+            "    can be overridden using options: --warning-total, --critical-total, --value-total, --uom-total, --name-total, --min-total, --max-total",
+            "    or using: --set compute.aggregations[total].<field>=<VALUE>, where <field> is one of: value, min_expr, max_expr, name, uom, min, max, warning, critical",
+            "Output:",
+            "  can be overridden using options: --output-ok, --output-detail-ok, --output-warning, --output-detail-warning, --output-critical, --output-detail-critical, --output-unknown, --output-detail-unknown, --output-no-data, --output-metric-separator",
+            "  or using: --set output.<field>=<VALUE>, where <field> is one of: ok, detail_ok, warning, detail_warning, critical, detail_critical, unknown, detail_unknown, no_data, metric_separator",
+            "Macros:",
+            "  in compute.metrics (value, prefix, min_expr, max_expr), the following macros may be used: {uptime}, {storage.size} (per instance), {storage.used} (per instance)",
+            "  in compute.aggregations, the following macros may be used: {uptime}, {storage.size} (per instance), {storage.used} (per instance), {metrics.storage.usage.bytes} (per instance), {metrics.uptime.seconds}",
+            "  in output, the following macros may be used: {uptime}, {storage.size} (per instance), {storage.used} (per instance), {metrics.storage.usage.bytes} (per instance), {metrics.uptime.seconds}, {aggregations.total.bytes}",
+            "Applied overrides:",
+            "  output.ok = \"done\"",
+        ];
+        let tips: Vec<&str> = TIPS.to_vec();
+        assert_eq!(
+            listed.lines().collect::<Vec<_>>(),
+            [expected, tips].concat()
+        );
     }
 }
