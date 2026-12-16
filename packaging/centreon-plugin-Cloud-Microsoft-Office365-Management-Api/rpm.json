@@ -1,6 +1,8 @@
 {
     "dependencies": [
         "perl(DateTime)",
-        "perl(Text::CSV)"
+        "perl(Text::CSV)",
+        "perl(Net::SSLeay)",
+        "perl(MIME::Base64)"
     ]
 }

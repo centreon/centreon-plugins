@@ -495,6 +495,15 @@ sub get_applications {
     return $response;
 }
 
+sub get_service_principals {
+    my ($self, %options) = @_;
+
+    my $full_url = $self->{graph_endpoint} . '/v1.0/servicePrincipals?$select=id,appId,appDisplayName,keyCredentials,preferredTokenSigningKeyThumbprint';
+    my $response = $self->request_api_json(method => 'GET', full_url => $full_url, hostname => '');
+
+    return $response;
+}   
+
 1;
 
 __END__
