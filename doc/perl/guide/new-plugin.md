@@ -32,6 +32,7 @@ The path from a monitored product to a merged plugin, for whoever creates one: t
 |---|---|
 | a type of monitored object (disks, jobs, pools, interfaces) | One mode per type, named after the object in the plural (`disks`, `storage-pools`): it carries the statuses, the metrics and the discovery of that object. |
 | global indicators (CPU, memory, sessions) | One mode per domain (`cpu`, `memory`), or one summary mode (`health`) when the product returns them together. |
+| managed cloud resources, one host per resource | Modes that target one resource through an identifier option (`--resource`), without instance filters; a host discovery lists the resources (ref [azure sql database](../../../src/cloud/azure/database/sqldatabase/plugin.pm)). |
 | a standard MIB (HOST-RESOURCES, IF-MIB, UCD) | The `snmp_standard` modes in the `modes` table ([SNMP](snmp.md#plugin)). |
 | sensors, power supplies, fans, disks of a chassis | One `hardware` mode ([hardware template](hardware-template.md)). |
 

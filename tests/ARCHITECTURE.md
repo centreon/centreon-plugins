@@ -29,6 +29,7 @@ The two test families of the repository, their layout, their mocks and what the 
 | SNMP | snmpsim on `127.0.0.1:2024`, data dir `tests/` | `--snmp-community` is the path of the `.snmpwalk` file relative to `tests/`, without extension. New walks are reduced and anonymized with `tests/scripts/slim_walk.pl`. |
 | HTTP | Mockoon, `<product>.mockoon.json` next to the test | `Start Mockoon` / `Stop Mockoon` in suite setup and teardown. Relative dates with `{{dateTimeShift ...}}`, checked with a regexp. |
 
+- A case that tests a filter sent to the API proves something only if the mock answers the filtered request differently (a Mockoon rule on the query parameter or the body). Otherwise it passes whatever the plugin sends.
 - Committed test data is anonymized: host names, addresses, serial numbers, identifiers, tokens, customer names.
 - A literal base64 credential in a test is flagged by gitleaks: check it by decoding instead.
 

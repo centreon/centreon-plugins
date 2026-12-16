@@ -14,7 +14,8 @@ The forms reviewers ask for on new code, for whoever writes a pull request or re
 | `add_option_msg(short_msg => ...)` then `option_exit()` | `option_exit(short_msg => ...)` in one call; two calls only for a `long_msg`, which `option_exit` drops | [A new mode](../../../src/ARCHITECTURE.md#a-new-mode) |
 | `defined($x) && $x ne ''`, `!defined($x) \|\| $x eq ''` | `is_not_empty($x)`, `is_empty($x)` | [Code rules](../../../src/ARCHITECTURE.md#code-rules) |
 | `centreon::plugins::misc::trim(...)` qualified | `use centreon::plugins::misc qw(trim);`, called without prefix, one `use` line | [Code rules](../../../src/ARCHITECTURE.md#code-rules) |
-| `Need to specify --x option.` tested in `check_options` | `not_empty => 1` in `add_options` | [Options and filters](options-and-filters.md#validation) |
+| `qw/.../` in an import, constants listed one by one | `qw(...)`; for `constants.pm`, its tags (`use centreon::plugins::constants qw(:counters :values);`) | This guide |
+| `Need to specify --x option.` tested in `check_options` | `not_empty => 1` in `add_options`, except for a secret a password manager can provide | [Options and filters](options-and-filters.md#validation) |
 | Numbers for counter types and skipped codes (`type => 1`, `-10`) | Constants of `constants.pm` (`COUNTER_TYPE_INSTANCE`, `NO_VALUE()`) | [Code rules](../../../src/ARCHITECTURE.md#code-rules) |
 | `cb_prefix_output`, `cb_long_output`, `closure_custom_output` that only print variables | `prefix_output`, `long_output`, `output_template` with `%{...}` placeholders | [Counter template](counter-template.md#blocks-and-counters) |
 | `sprintf('fixed text')` | The string alone | This guide |
@@ -25,8 +26,9 @@ The forms reviewers ask for on new code, for whoever writes a pull request or re
 
 ## Comments
 
-- A short sample of the parsed payload or command output, as a comment above the parsing, helps the review. A link to the vendor reference of a field fits on one line.
-- Other comments explain only what the code cannot say (a vendor quirk, a non-obvious choice), in English.
+- A comment explains only what the code cannot say (a vendor quirk, a non-obvious constraint), in English, on as few lines as possible.
+- No sample of the payload or of the command output in comments: the test data holds them ([mocks](../../../tests/ARCHITECTURE.md#mocks)).
+- The reason for a design choice goes in the pull request, not in a comment.
 
 ## Pitfalls
 

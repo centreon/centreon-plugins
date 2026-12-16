@@ -17,6 +17,7 @@ How a mode or a custom mode declares its options, validates them and filters its
 - Presence and format are declared next to the option, not tested in `check_options`: `not_empty => 1`, `type => 'port'`, `type => 'protocol_http'`, `numeric`, `greater_than`, `is_in => [...]`, `regexp_match`, `error_message`. The list and the messages are in the POD of `options.pm`.
 - Every constraint but `not_empty` is skipped on an empty value: a mandatory option combines `not_empty => 1` with its format constraint, and has no `default => ''`.
 - `not_empty` prints `Need to specify --<option> option.`, the message hand-written checks used to print: replacing one keeps the tests unchanged.
+- Exception: a secret (password, token, client secret) gets no `not_empty`. A password manager (`--pass-manager` with a `--<manager>-map-option`) fills it after the declarations are validated, so `not_empty` refuses it. Its presence is tested in `check_options` with `option_exit(short_msg => 'Need to specify --<option> option.') if is_empty(...)`.
 - `check_options` keeps what a declaration cannot say: a check across options, a conversion. It calls `SUPER::check_options` (or `SUPER::init`) first and exits with `option_exit(short_msg => ...)`.
 
 ### Filters
@@ -42,5 +43,5 @@ Each option is documented in the POD of the file that declares it, with its defa
 
 ## Reference implementations
 
-- Declarative validation in a custom mode: [`apps/voip/3cx/restapi/custom/api.pm`](../../../src/apps/voip/3cx/restapi/custom/api.pm).
+- Declarative validation in a custom mode: [`apps/voip/3cx/restapi/custom/api.pm`](../../../src/apps/voip/3cx/restapi/custom/api.pm), except its `not_empty` on `--api-password` (secret, see [validation](#validation)).
 - Include and exclude filters: [`apps/backup/veeam/vbr/restapi/mode/jobs.pm`](../../../src/apps/backup/veeam/vbr/restapi/mode/jobs.pm).

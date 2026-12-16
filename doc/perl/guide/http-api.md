@@ -32,6 +32,10 @@ The request that may get a stale token passes `unknown_status => ''`, `warning_s
 | a next link or token in the body | Loop while it is present. |
 | a `Link` header | Read it with `get_header(name => 'Link')`. |
 
+### Server-side computation
+
+When the API can compute the value (an aggregate, a rate, a server-side filter, such as PromQL `rate` and `sum` on a Prometheus API), the mode asks for the computed value instead of downloading raw series and computing them in Perl: smaller answers, and the API handles counter resets and missing points.
+
 ## Pitfalls
 
 | Symptom | Cause | Fix |

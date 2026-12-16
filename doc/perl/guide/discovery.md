@@ -24,8 +24,8 @@ Many plugins still expose discovery through separate `list-<objects>` modes. The
 - A mode named `discovery`, inheriting `centreon::plugins::mode`, with its own `run`.
 - It prints one JSON document: `start_time`, `end_time`, `duration`, `discovered_items` and `results`, an array with one hash per host. Values are scalars, flat arrays, or arrays of hashes (tags).
 - Every host carries the same keys, with stable names: the Plugin Pack maps them to host name, address and templates.
-- Options: `--prettify`, and `--include-<attribute>`/`--exclude-<attribute>` through `is_excluded`.
-- Output through `json_encode` from `misc.pm`, then `output_add(short_msg => $json)` and `display(nolabel => 1, force_ignore_perfdata => 1)`, so that only the JSON is printed (ref [paloalto api discovery](../../../src/network/paloalto/api/mode/discovery.pm)).
+- Options: `--prettify`, plus what the request needs. No `--include-*`/`--exclude-*`: the host discovery job of Centreon filters the results.
+- Output through `json_encode` from `misc.pm`, then `output_add(short_msg => $json)` and `display(nolabel => 1, force_ignore_perfdata => 1)`, so that only the JSON is printed (ref [zscaler ztb discovery](../../../src/cloud/zscaler/ztb/restapi/mode/discovery.pm)).
 
 ## Output
 
@@ -46,4 +46,4 @@ Many plugins still expose discovery through separate `list-<objects>` modes. The
 ## Reference implementations
 
 - Service discovery: [veeam vbr jobs](../../../src/apps/backup/veeam/vbr/restapi/mode/jobs.pm) (API), [f5os disks](../../../src/os/f5os/snmp/mode/disks.pm) (SNMP, flat name of an object under a parent).
-- Host discovery: [paloalto api discovery](../../../src/network/paloalto/api/mode/discovery.pm).
+- Host discovery: [zscaler ztb discovery](../../../src/cloud/zscaler/ztb/restapi/mode/discovery.pm).
