@@ -14,7 +14,7 @@ On conflict, follow the higher one and flag it. Safety rules (no force push, no 
 ## Branches and commits
 
 - Branch from `develop`. External contributors work on a fork.
-- Centreon team: the branch name is `<JIRA-ID>-<scope>-<short-summary>`, with the commit scope and a summary of 3 or 4 words, hyphen-separated, no type (`CTOR-1234-vmware-renew-expired-acq-specs`). The PR description carries `Refs: CTOR-1234` on its own line. External contributors reference the GitHub issue (`Fixes #<issue>`).
+- Centreon team: the branch name is `<JIRA-ID>-<scope>-<short-summary>`, with the commit scope and a summary of 3 or 4 words, hyphen-separated, no type (`CTOR-1234-vmware-add-datastore-latency`). The PR description carries `Refs: CTOR-1234` on its own line. External contributors reference the GitHub issue (`Fixes #<issue>`).
 - Commits follow Conventional Commits, `<type>(<scope>): <description>`, with the monitored technology or the plugin path as scope (`fix(vmware): ...`, `feat(storage::ibm::flashsystem::restapi): ...`). Types: `feat` (new plugin, or new mode, including in an existing plugin; change across plugins), `enh` (new option or behaviour change of an existing mode), `fix`, `docs`, `refactor`, `perf`, `test`, `ci`, `chore`.
 - No AI attribution trailer (`Co-Authored-By` or `Assisted-by` naming an AI tool).
 - New plugin: a first commit with `plugin.pm` and its custom mode, then one commit per mode or per group of tightly linked modes.
