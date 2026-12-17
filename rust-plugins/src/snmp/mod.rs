@@ -454,8 +454,12 @@ impl SnmpResult {
     }
 
     /// Parses an SNMP response and organizes values by label: the last segment
-    /// of each OID identifies the column, and matching values are stored under
+    /// of each OID is the row index, the segments before it end with the column
+    /// given as label key, and matching values are stored under
     /// `{snmp_name}.{label}`.
+    ///
+    /// # Errors
+    /// Returns an error when a label key is not a numeric OID suffix.
     fn build_response_with_labels(
         &mut self,
         decoded: Message<Pdus>,
@@ -464,12 +468,23 @@ impl SnmpResult {
         labels: &HashMap<String, String>,
         walk: bool,
     ) -> Result<bool> {
+        // compared segment by segment: as a string, the column "2" would also
+        // match the columns 12 or 22
+        let columns = labels
+            .iter()
+            .map(|(column, label)| Ok((oid_to_vec(column)?, format!("{}.{}", snmp_name, label))))
+            .collect::<Result<Vec<_>>>()?;
         self.process_response(decoded, oid, walk, |_idx, name| {
-            let (prefix, index) = name.rsplit_once('.').unwrap_or((name, ""));
-            labels
+            let Ok(segments) = oid_to_vec(name) else {
+                return Vec::new();
+            };
+            let Some((index, prefix)) = segments.split_last() else {
+                return Vec::new();
+            };
+            columns
                 .iter()
-                .filter(|(label, _)| prefix.ends_with(label.as_str()))
-                .map(|(_, out_name)| (format!("{}.{}", snmp_name, out_name), index.to_string()))
+                .filter(|(column, _)| prefix.ends_with(column))
+                .map(|(_, key)| (key.clone(), index.to_string()))
                 .collect()
         })
     }
@@ -1228,6 +1243,52 @@ mod tests {
         assert_eq!(
             result.items.get("count").unwrap(),
             &ExprResult::Vector(vec![2.0])
+        );
+    }
+
+    #[test]
+    fn build_response_with_labels_matches_whole_columns_only() {
+        let mut result = SnmpResult::new(HashMap::new());
+        // hrStorageTable: columns 2 (type) and 12 must not be taken for each other
+        let decoded = response_message(vec![
+            ("1.3.6.1.2.1.25.2.3.1.2.1", 4),
+            ("1.3.6.1.2.1.25.2.3.1.12.1", 99),
+        ]);
+        let labels = HashMap::from([
+            ("2".to_string(), "type".to_string()),
+            (".12".to_string(), "other".to_string()),
+        ]);
+
+        result
+            .build_response_with_labels(decoded, "1.3.6.1.2.1.25.2.3.1", "storage", &labels, false)
+            .unwrap();
+
+        assert_eq!(
+            result.items.get("storage.type").unwrap(),
+            &ExprResult::Vector(vec![4.0])
+        );
+        assert_eq!(
+            result.items.get("storage.other").unwrap(),
+            &ExprResult::Vector(vec![99.0])
+        );
+    }
+
+    #[test]
+    fn build_response_with_labels_rejects_a_non_numeric_column() {
+        let mut result = SnmpResult::new(HashMap::new());
+        let decoded = response_message(vec![("1.3.6.1.2.1.25.2.3.1.2.1", 4)]);
+        let labels = HashMap::from([("type".to_string(), "type".to_string())]);
+
+        assert!(
+            result
+                .build_response_with_labels(
+                    decoded,
+                    "1.3.6.1.2.1.25.2.3.1",
+                    "storage",
+                    &labels,
+                    false
+                )
+                .is_err()
         );
     }
 
