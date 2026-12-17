@@ -30,6 +30,7 @@ How a mode built on `centreon::plugins::templates::counter` works, for whoever w
 - A status counter reads its options by `label` (`catalog_status_threshold_ng`). With a `nlabel`, the value is stored under the real name and the status is never evaluated: hence no `nlabel` on a status counter.
 - Numeric syntax ([`misc.pm`](../../../src/centreon/plugins/misc.pm) `parse_threshold`): `N` alerts outside `0..N`, `N:` below `N`, `~:N` above `N`, `M:N` outside `M..N`, `@M:N` inside it. A bound may carry a byte or bit multiple (`10GB`, `100Mb`). Critical is checked first, then warning, then unknown.
 - Default thresholds: a status counter gets a `critical_default` (`%{status} =~ /failed/i`), and a `warning_default` when the product has a degraded state. A metric gets none, unless the product documents a limit. `-detected` gets `unknown_default => '@0'` (see Empty selection).
+- Status values come from the product reference (API documentation, MIB), not only from sample data. A missing, empty or undocumented value is shown as `unknown`, with `unknown_default => '%{status} =~ /unknown/'`.
 
 ### Deltas: `diff`, `per_second`
 
@@ -50,6 +51,7 @@ Otherwise the template prints `No data!` with the `--no-data-status` (UNKNOWN).
 
 - Short output groups the counters in alert by severity; OK counters show only when everything is OK.
 - Instance block: one long-output line per instance. All OK: `message_multiple` when several instances, the instance line when only one. Without `message_multiple`, the OK output is empty.
+- The context of an instance goes after its quoted name, in brackets: `Component 'API' [group: Europe]` ([rubrik jobs](../../../src/apps/backup/rubrik/graphql/mode/jobs.pm)). The name keeps the product's value, so that filters match what the product shows, unless discovery needs a flat name ([discovery](discovery.md#rules)).
 - Long output shows with `--verbose`. Instances are sorted by hash key as text (`1, 10, 2`) unless `sort_attribute` is set.
 - `--list-counters --verbose` prints each counter (label, `nlabel`, unit, bounds) without connecting.
 

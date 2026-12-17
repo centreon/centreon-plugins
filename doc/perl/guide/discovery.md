@@ -10,7 +10,7 @@ How a plugin lists what can be monitored, for whoever adds or reviews a discover
 - The base class calls the mode's `disco_format` or `disco_show` instead of `run`; `centreon::plugins::mode` defines both empty. `--disco-format` is answered before any connection; `--disco-show` gets the same `custom`, `snmp` or `sql` object as `run`, after `check_options`.
 - `disco_format` declares the attributes, inline: `$self->{output}->add_disco_format(elements => ['name', 'type', 'status'])`.
 - `disco_show` calls the mode's own `manage_selection` (the mode filters apply, no second collection), then one `add_disco_entry(name => ..., type => ..., status => ...)` per instance, every declared attribute present (`''` when unknown).
-- One attribute identifies the service on its own, usually `name`: the discovery rule of the Plugin Pack builds the service command from attribute values only, passed to a filter of the mode (`--include-name='^<name>$'`). An object under a parent gets one flat name (`controller-1-nvme0n1`), not two attributes to combine.
+- One attribute identifies the service on its own: the discovery rule of the Plugin Pack builds the service command from attribute values only, passed to an anchored filter of the mode. It is `name` when names are unique and free of regexp metacharacters (`--include-name='^<name>$'`). Otherwise, a stable id given by the product (`--include-id='^<id>$'`), the context (parent, group) staying in separate attributes that the Plugin Pack uses in the service name only. Without a stable id, one flat name that includes the parent (`controller-1-nvme0n1`).
 - An empty selection is not an error during discovery: guard the `option_exit` with `!$self->{output}->is_disco_show()` ([counter template](counter-template.md#empty-selection)). `manage_selection` may also widen its default selection when `is_disco_show()` (ref [veeam vone jobs](../../../src/apps/backup/veeam/vone/restapi/mode/jobs.pm)).
 - The POD of the mode says it, right under the description line: `This mode also supports service discovery (C<--disco-format>, C<--disco-show>).`
 - A hardware template mode delegates to an optional `disco_show` per component ([hardware template](hardware-template.md#the-mode)).
@@ -38,7 +38,7 @@ Many plugins still expose discovery through separate `list-<objects>` modes. The
 | Symptom | Cause | Fix |
 |---|---|---|
 | Discovery returns UNKNOWN on an empty selection | `option_exit` in `manage_selection` not guarded by `is_disco_show()` | Add the guard. |
-| A discovered service checks nothing, or several objects | The attribute passed to the filter is not unique, or the filter is not anchored | Expose a unique flat name; anchor the rule's filter (`^...$`). |
+| A discovered service checks nothing, or several objects | The attribute passed to the filter is not unique, or the filter is not anchored | Filter on a unique attribute (a stable id, or a flat name); anchor the rule's filter (`^...$`). |
 | A discovered service lacks an attribute used by the rule | `add_disco_entry` called without that key | Pass every declared attribute. |
 | Discovery and check disagree on the instances | `disco_show` collects the data itself | Call `manage_selection`. |
 | Host discovery output starts with `OK: ` and carries perfdata | Output written with `display()` defaults | `display(nolabel => 1, force_ignore_perfdata => 1)`. |
