@@ -104,7 +104,7 @@
       "comment": "needed by centreon-gorgone, not available in jammy and noble official repos",
       "deb": {
         "build_names": "jammy,noble",
-        "preinstall_packages": "libmariadb-dev"
+        "preinstall_packages": "libmariadb-dev libdevel-checklib-perl libdbi-perl"
       }
     },
     {
