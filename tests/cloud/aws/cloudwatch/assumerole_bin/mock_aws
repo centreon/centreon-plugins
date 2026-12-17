@@ -1,0 +1,44 @@
+#!/bin/bash
+#
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
+#
+# Centreon is a full-fledged industry-strength solution that meets
+# the needs in IT infrastructure and application monitoring for
+# service performance.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Mock AWS CLI for testing AssumeRole - checks which credentials each call receives
+
+if [[ "$1" == "sts" && "$2" == "assume-role" ]]; then
+    # STS must be called with the source credentials (access/secret keys or profile)
+    if [[ ! ( "$AWS_ACCESS_KEY_ID" == "key" && "$AWS_SECRET_ACCESS_KEY" == "secret" ) && "$AWS_PROFILE" != "profile" ]]; then
+        echo "Unable to locate credentials." >&2
+        exit 253
+    fi
+    cat <<EOJ
+{"Credentials":{"AccessKeyId":"tmpkey","SecretAccessKey":"tmpsecret","SessionToken":"tmptoken"}}
+EOJ
+    exit 0
+fi
+
+# Other calls must only use the temporary credentials
+if [[ "$AWS_ACCESS_KEY_ID" != "tmpkey" || "$AWS_SECRET_ACCESS_KEY" != "tmpsecret" || "$AWS_SESSION_TOKEN" != "tmptoken" ]]; then
+    echo "The security token included in the request is invalid." >&2
+    exit 254
+fi
+
+cat <<EOJ
+{"Metrics":[{"Namespace":"AWS/EC2","MetricName":"CPUUtilization","Dimensions":[{"Name":"InstanceId","Value":"i-0123456789abcdef0"}]}]}
+EOJ
