@@ -16,6 +16,38 @@
             "endpoint": "organizations",
             "responses": [
                 {
+                    "uuid": "530bc5fe-f663-48f8-8096-3088cf0cc969",
+                    "body": "{\"errors\": [\"API rate limit exceeded for organization\"]}",
+                    "latency": 0,
+                    "statusCode": 429,
+                    "label": "rate limited token",
+                    "headers": [
+                        {
+                            "key": "Retry-After",
+                            "value": "1"
+                        }
+                    ],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [
+                        {
+                            "target": "header",
+                            "modifier": "X-Cisco-Meraki-API-Key",
+                            "value": "RATELIMITED",
+                            "invert": false,
+                            "operator": "equals"
+                        }
+                    ],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": false,
+                    "crudKey": "id",
+                    "callbacks": []
+                },
+                {
                     "uuid": "2d63a658-b868-4db0-978e-c4610ce1ba96",
                     "body": "[\r\n    {\r\n      \"id\": \"ORGID\",\r\n      \"name\": \"1001 VIES HABITAT\",\r\n      \"url\": \"https://localhost/o/NQkU0cWc/manage/organization/overview\",\r\n      \"samlConsumerUrl\": \"https://172.16.20.58/saml/login/NQkU0cWc/RV3RrcB2UCVa\",\r\n      \"samlConsumerUrls\": [\r\n        \"https://localhost/saml/login/NQkU0cWc/RV3RrcB2UCVa\"\r\n      ],\r\n      \"api\": {\r\n        \"enabled\": true\r\n      },\r\n      \"licensing\": {\r\n        \"model\": \"per-device\"\r\n      },\r\n      \"cloud\": {\r\n        \"region\": {\r\n          \"name\": \"Europe\",\r\n          \"host\": {\r\n            \"name\": \"Europe\"\r\n          }\r\n        }\r\n      },\r\n      \"management\": {\r\n        \"details\": [\r\n          {\r\n            \"name\": \"customer number\",\r\n            \"value\": \"56417983\"\r\n          }\r\n        ]\r\n      }\r\n    }\r\n  ]",
                     "latency": 0,
@@ -242,7 +274,7 @@
             "responses": [
                 {
                     "uuid": "236cf15c-860c-47a4-a3b5-15fdb78e0346",
-                    "body": "[\r\n    {\r\n        \"serial\": \"MGID\",\r\n        \"connectionStats\": {\r\n            \"assoc\": 0,\r\n            \"auth\": 1,\r\n            \"dhcp\": 0,\r\n            \"dns\": 0,\r\n            \"success\": 43\r\n        }\r\n    }\r\n]",
+                    "body": "[\n    {\n        \"serial\": \"MGID\",\n        \"connectionStats\": {\n            \"assoc\": 0,\n            \"auth\": 1,\n            \"dhcp\": 0,\n            \"dns\": 0,\n            \"success\": 43\n        }\n    },\n    {\n        \"serial\": \"MRID\",\n        \"connectionStats\": {\n            \"assoc\": 0,\n            \"auth\": 1,\n            \"dhcp\": 0,\n            \"dns\": 0,\n            \"success\": 40\n        }\n    }\n]",
                     "latency": 0,
                     "statusCode": 200,
                     "label": "",
@@ -330,37 +362,6 @@
                 }
             ],
             "responseMode": "SEQUENTIAL",
-            "streamingMode": null,
-            "streamingInterval": 0
-        },
-        {
-            "uuid": "3424a53e-4c34-4997-8db2-17ddf7154810",
-            "type": "http",
-            "documentation": "",
-            "method": "get",
-            "endpoint": "devices/MRID/wireless/connectionStats",
-            "responses": [
-                {
-                    "uuid": "a8113f77-d9a7-4531-aa87-6123a3b800f8",
-                    "body": "{\r\n    \"serial\": \"MRXX\",\r\n    \"connectionStats\": {\r\n        \"assoc\": 0,\r\n        \"auth\": 1,\r\n        \"dhcp\": 0,\r\n        \"dns\": 0,\r\n        \"success\": 40\r\n    }\r\n}",
-                    "latency": 0,
-                    "statusCode": 200,
-                    "label": "",
-                    "headers": [],
-                    "bodyType": "INLINE",
-                    "filePath": "",
-                    "databucketID": "",
-                    "sendFileAsBody": false,
-                    "rules": [],
-                    "rulesOperator": "OR",
-                    "disableTemplating": false,
-                    "fallbackTo404": false,
-                    "default": true,
-                    "crudKey": "id",
-                    "callbacks": []
-                }
-            ],
-            "responseMode": null,
             "streamingMode": null,
             "streamingInterval": 0
         },
@@ -470,10 +471,6 @@
         {
             "type": "route",
             "uuid": "98befe4b-bc35-4f34-81a7-9b426e62b2e9"
-        },
-        {
-            "type": "route",
-            "uuid": "3424a53e-4c34-4997-8db2-17ddf7154810"
         },
         {
             "type": "route",

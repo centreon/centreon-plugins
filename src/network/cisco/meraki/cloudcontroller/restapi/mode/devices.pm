@@ -326,17 +326,10 @@ sub new {
 sub add_connection_stats {
     my ($self, %options) = @_;
 
-    my $connections;
-    if ($options{model} =~ /^MG/) {
-        $connections = $options{custom}->get_network_device_connection_stats(
-            serial     => $options{serial},
-            network_id => $options{network_id}
-        );
-    } else {
-        $connections = $options{custom}->get_device_wireless_connection_stats(
-            serial => $options{serial}
-        );
-    }
+    my $connections = $options{custom}->get_network_device_connection_stats(
+        serial     => $options{serial},
+        network_id => $options{network_id}
+    );
 
     $self->{devices}->{ $options{serial} }->{device_connections} = {
         assoc   => defined($connections->{assoc}) ? $connections->{assoc} : 0,
@@ -508,7 +501,7 @@ sub manage_selection {
     # MX [appliance]    |    X     |                  |      X       |    X    |            X           |
     # MR [wireless]     |    X     |         X        |              |    X    |                        |
 
-    my $datas = $options{custom}->get_datas();
+    my $datas = $options{custom}->get_datas(skipVpnTunnelsStatus => 1);
 
     $self->{global} = { total => 0, online => 0, offline => 0, alerting => 0, offline_prct => 0, online_prct => 0 };
     $self->{devices} = {};
