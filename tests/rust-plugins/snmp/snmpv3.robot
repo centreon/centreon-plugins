@@ -207,6 +207,7 @@ snmpv3-agent-errors ${tc}
     # 7: security level lower than the one of the user
     # 8: security level higher than the one of the user, the agent drops the request
     # 9, 10: no data behind the context, the agent does not answer
+    # 11: pysnmp before 7.1.36 answers unknown user name instead of unknown engine ID
     Examples:
     ...    tc
     ...    options
@@ -244,7 +245,7 @@ snmpv3-agent-errors ${tc}
     ...    ^UNKNOWN: .*(timeout|no response)
     ...    11
     ...    --snmpv3-username=authnopriv-sha --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-security-engine-id=80001f8880deadbeef --snmpv3-context-name=${V3_CONTEXT}
-    ...    ^UNKNOWN: .*(timeout|no response|unknown engine)
+    ...    ^UNKNOWN: .*(timeout|no response|unknown engine ID|unknown user name)
     ...    12
     ...    --snmpv3-username=noauthnopriv --snmpv3-context-engine-id=80001f8880deadbeef --snmpv3-context-name=${V3_CONTEXT}
     ...    ^UNKNOWN: .*context engine ID
