@@ -44,6 +44,9 @@ pub enum Expr<'input> {
 }
 
 /// Aggregation functions for collapsing vectors to scalars.
+/// The names of the functions an expression can call, as written in a collection.
+pub const FUNCTIONS: [&str; 3] = ["Average", "Max", "Min"];
+
 #[derive(Debug)]
 pub enum Func {
     /// Compute the arithmetic mean, skipping NaN values.
