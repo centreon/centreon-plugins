@@ -56,6 +56,10 @@ pub enum Tok<'input> {
 pub enum LexicalError {
     /// A character that cannot be tokenized was encountered.
     NotPossible,
+    /// A function name that is not one of [`crate::compute::ast::FUNCTIONS`].
+    /// Raised by the grammar rather than by the lexer, as it is the error type
+    /// of the whole parser.
+    UnknownFunction(String),
     /// A brace was not properly matched (currently unused).
     #[allow(dead_code)]
     UnmatchedBrace,

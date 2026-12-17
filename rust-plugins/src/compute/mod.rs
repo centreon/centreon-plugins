@@ -30,7 +30,7 @@ pub mod threshold;
 
 use self::ast::ExprResult;
 use crate::snmp::SnmpResult;
-use lalrpop_util::lalrpop_mod;
+use lalrpop_util::{ParseError, lalrpop_mod};
 use log::{debug, trace};
 use regex::Regex;
 use serde::Deserialize;
@@ -157,6 +157,22 @@ pub struct Compute {
 ///
 /// Evaluates mathematical expressions (e.g., `"{ifSpeed} / 1000000"`) and string
 /// interpolations (e.g., `"Interface {ifDescr}"`).
+/// Describes a parse error for the author of the collection.
+fn parse_error_message<T: std::fmt::Debug>(
+    error: ParseError<usize, T, lexer::LexicalError>,
+) -> String {
+    match error {
+        ParseError::User {
+            error: lexer::LexicalError::UnknownFunction(name),
+        } => format!(
+            "Unknown function '{}()': expected one of {}",
+            name,
+            ast::FUNCTIONS.join(", ")
+        ),
+        e => format!("{:?}", e),
+    }
+}
+
 pub struct Parser<'a> {
     collect: &'a Vec<SnmpResult>,
     parser: grammar::ExprParser,
@@ -188,7 +204,7 @@ impl<'a> Parser<'a> {
                 }
                 expr.eval(self.collect)
             }
-            Err(e) => Err(format!("{:?}", e)),
+            Err(e) => Err(parse_error_message(e)),
         }
     }
 
@@ -813,6 +829,20 @@ mod test {
             ExprResult::Number(n) => assert!(n == 2_f64),
             _ => panic!("Expected a scalar value"),
         }
+    }
+
+    #[test]
+    fn unknown_function_is_rejected() {
+        init();
+        let snmp_result = vec![SnmpResult::new(HashMap::from([(
+            "abc".to_string(),
+            ExprResult::Vector(vec![1_f64]),
+        )]))];
+        let parser = Parser::new(&snmp_result, false);
+        assert_eq!(
+            parser.eval("Avg({abc})"),
+            Err("Unknown function 'Avg()': expected one of Average, Max, Min".to_string())
+        );
     }
 
     #[test]
