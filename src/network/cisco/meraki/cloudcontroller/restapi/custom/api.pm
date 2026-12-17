@@ -53,7 +53,10 @@ sub new {
             'ignore-orgs-api-disabled'  => { name => 'ignore_orgs_api_disabled' },
             'api-filter-orgs:s'         => { name => 'api_filter_orgs' },
             'timespan:s'                => { name => 'timespan' },
-            'cache-use'                 => { name => 'cache_use' }
+            'cache-use'                 => { name => 'cache_use' },
+            'use-extra-cache'           => { name => 'use_extra_cache' },
+            'reload-extra-cache-time:s' => { name => 'reload_extra_cache_time' },
+            'rate-limit-retries:s'      => { name => 'rate_limit_retries' }
         });
     }
     $options{options}->add_help(package => __PACKAGE__, sections => 'REST API OPTIONS', once => 1);
@@ -61,6 +64,7 @@ sub new {
     $self->{output} = $options{output};
     $self->{http} = centreon::plugins::http->new(%options);
     $self->{cache} = centreon::plugins::statefile->new(%options);
+    $self->{extra_cache_file} = centreon::plugins::statefile->new(output => $options{output});
 
     $self->{datas} = {
         uplink_statuses => {},
@@ -92,7 +96,16 @@ sub check_options {
     $self->{ignore_permission_errors} = (defined($self->{option_results}->{ignore_permission_errors})) ? 1 : 0;
     $self->{ignore_orgs_api_disabled} = (defined($self->{option_results}->{ignore_orgs_api_disabled})) ? 1 : 0;
     $self->{timespan} = (defined($self->{option_results}->{timespan})) ? $self->{option_results}->{timespan} : 300;
+    $self->{rate_limit_retries} = (defined($self->{option_results}->{rate_limit_retries}) && $self->{option_results}->{rate_limit_retries} ne '') ? $self->{option_results}->{rate_limit_retries} : 3;
 
+    if ($self->{reload_extra_cache_time} !~ /^\d+$/) {
+        $self->{output}->add_option_msg(short_msg => "Option --reload-extra-cache-time must be a positive integer.");
+        $self->{output}->option_exit();
+    }
+    if ($self->{rate_limit_retries} !~ /^\d+$/) {
+        $self->{output}->add_option_msg(short_msg => "Option --rate-limit-retries must be a positive integer.");
+        $self->{output}->option_exit();
+    }
     if ($self->{hostname} eq '') {
         $self->{output}->add_option_msg(short_msg => "Need to specify --hostname option.");
         $self->{output}->option_exit();
@@ -105,6 +118,9 @@ sub check_options {
     # we force to use storable module
     $self->{option_results}->{statefile_storable} = 1;
     $self->{cache}->check_options(option_results => $self->{option_results});
+    if (defined($self->{option_results}->{use_extra_cache})) {
+        $self->{extra_cache_file}->check_options(option_results => $self->{option_results});
+    }   
     return 0;
 }
 
@@ -169,10 +185,11 @@ sub request_api {
     #429: Too Many Requests- You submitted more than 5 calls in 1 second to an Organization, triggering rate limiting. This also applies for API calls made across multiple organizations that triggers rate limiting for one of the organizations.
     my $results = [];
     my $full_url;
-    my $get_param = defined($options{get_param}) ? $options{get_param} : [];
+    my $get_param = defined($options{get_param}) ? [ @{$options{get_param}} ] : [];
     if (defined($options{paginate})) {
         push @$get_param, 'perPage=' . $options{paginate};
     }
+    my $rate_limit_retries = 0;
     while (1) {
         my $response =  $self->{http}->request(
             full_url => $full_url,
@@ -190,8 +207,15 @@ sub request_api {
         return undef if (defined($options{ignore_codes}) && defined($options{ignore_codes}->{$code}));
 
         if ($code == 429) {
+            if ($rate_limit_retries >= $self->{rate_limit_retries}) {
+                $self->{output}->add_option_msg(short_msg => '429 Too Many Requests: organization rate limit still exceeded after ' . $rate_limit_retries . ' retries');
+                $self->{output}->add_option_msg(short_msg => 'Use --cache-use and --use-extra-cache to lower the number of API requests');
+                $self->{output}->option_exit();
+            }
+            $rate_limit_retries++;
+
             my ($retry) = $self->{http}->get_header(name => 'Retry-After');
-            $retry = defined($retry) && $retry =~ /^\s*(\d+)\s*/ ? $retry : 1; 
+            $retry = (defined($retry) && $retry =~ /^\s*(\d+)/) ? $1 : 1;
             sleep($retry);
             next;
         }
@@ -486,6 +510,74 @@ sub get_organization_uplink_loss_and_latency {
         $self->{datas}->{uplinks_loss_latency}->{ $options{orgId} };
 }
 
+sub get_extra_cache_id {
+    my ($self, %options) = @_;
+
+    return 'cache_meraki_extra_' . sha256_hex(
+        $self->{api_token} . '_' . $self->{hostname} . '_' . $self->{timespan}
+    );
+}
+
+sub merge_extra_cache_entries {
+    my ($self, %options) = @_;
+
+    my $expire_time = time() - ($self->{reload_extra_cache_time} * 60);
+    foreach my $bucket (keys %{$options{entries}}) {
+        next if (ref($options{entries}->{$bucket}) ne 'HASH');
+
+        foreach my $key (keys %{$options{entries}->{$bucket}}) {
+            my $entry = $options{entries}->{$bucket}->{$key};
+            next if (ref($entry) ne 'HASH' || !defined($entry->{update_time}) || $entry->{update_time} < $expire_time);
+            next if (defined($options{target}->{$bucket}) && defined($options{target}->{$bucket}->{$key})
+                && $options{target}->{$bucket}->{$key}->{update_time} >= $entry->{update_time});
+
+            $options{target}->{$bucket}->{$key} = $entry;
+        }
+    }
+}
+
+sub read_extra_cache_file {
+    my ($self, %options) = @_;
+
+    my $entries = {};
+    $self->{extra_cache_file}->read(statefile => $self->get_extra_cache_id());
+    my $ondisk = $self->{extra_cache_file}->get(name => 'entries');
+    $self->merge_extra_cache_entries(entries => $ondisk, target => $entries) if (ref($ondisk) eq 'HASH');
+
+    return $entries;
+}
+
+sub write_extra_cache_file {
+    my ($self, %options) = @_;
+
+    # other services sharing the same token write to this file too: merge with
+    # what is on disk rather than overwrite it. Expired entries are dropped.
+    my $merged = $self->read_extra_cache_file();
+    $self->merge_extra_cache_entries(entries => $self->{extra_cache}, target => $merged);
+    $self->{extra_cache_file}->write(data => { entries => $merged });
+    $self->{extra_cache} = $merged;
+}
+
+sub get_extra_cache_value {
+    my ($self, %options) = @_;
+
+    return $options{callback}->() if (!defined($self->{option_results}->{use_extra_cache}));
+
+    $self->{extra_cache} = $self->read_extra_cache_file() if (!defined($self->{extra_cache}));
+
+    my ($bucket, $key) = ($options{bucket}, $options{key});
+    return $self->{extra_cache}->{$bucket}->{$key}->{data}
+        if (defined($self->{extra_cache}->{$bucket}) && defined($self->{extra_cache}->{$bucket}->{$key}));
+
+    # undefined results (ignored status codes) are cached too, so that we do not
+    # ask again for something the API already refused to answer
+    my $data = $options{callback}->();
+    $self->{extra_cache}->{$bucket}->{$key} = { update_time => time(), data => $data };
+    $self->write_extra_cache_file();
+
+    return $data;
+}
+
 sub get_device_clients {
     my ($self, %options) = @_;
 
@@ -493,7 +585,7 @@ sub get_device_clients {
         endpoint => '/devices/' . $options{serial} . '/clients',
         get_param => [ 'timespan=' . $self->{timespan} ],
         hostname => $self->get_shard_hostname(serial => $options{serial})
-    )
+    );
 }
 
 sub get_network_wireless_usage_history {
@@ -501,21 +593,27 @@ sub get_network_wireless_usage_history {
 
     return $self->request_api(
         endpoint => '/networks/' . $options{network_id} . '/wireless/usageHistory',
-        get_param => [ 
-            'deviceSerial='. $options{serial}, 
-            'timespan=' . $self->{timespan} ],
+        get_param => [
+            'deviceSerial=' . $options{serial},
+            'timespan=' . $self->{timespan}
+        ],
         hostname => $self->get_shard_hostname(serial => $options{serial})
-    )
+    );
 }
-
 
 sub get_device_switch_port_statuses {
     my ($self, %options) = @_;
 
-    return $self->request_api(
-        endpoint => '/devices/' . $options{serial} . '/switch/ports/statuses',
-        get_param => [ 'timespan=' . $self->{timespan} ],
-        hostname => $self->get_shard_hostname(serial => $options{serial})
+    return $self->get_extra_cache_value(
+        bucket => 'device_switch_port_statuses',
+        key => $options{serial},
+        callback => sub {
+            return $self->request_api(
+                endpoint => '/devices/' . $options{serial} . '/switch/ports/statuses',
+                get_param => [ 'timespan=' . $self->{timespan} ],
+                hostname => $self->get_shard_hostname(serial => $options{serial})
+            );
+        }
     );
 }
 
@@ -523,15 +621,22 @@ sub get_network_device_connection_stats {
     my ($self, %options) = @_;
 
     if (!defined($self->{devices_connection_stats}->{ $options{network_id} })) {
-        $self->{devices_connection_stats}->{ $options{network_id} } = {};
-        my $datas = $self->request_api(
-            endpoint => '/networks/' . $options{network_id} . '/wireless/devices/connectionStats',
-            get_param => [ 'timespan=' . $self->{timespan} ],
-            hostname => $self->get_shard_hostname(network_id => $options{network_id})
+        $self->{devices_connection_stats}->{ $options{network_id} } = $self->get_extra_cache_value(
+            bucket => 'network_devices_connection_stats',
+            key => $options{network_id},
+            callback => sub {
+                my $result = {};
+                my $datas = $self->request_api(
+                    endpoint => '/networks/' . $options{network_id} . '/wireless/devices/connectionStats',
+                    get_param => [ 'timespan=' . $self->{timespan} ],
+                    hostname => $self->get_shard_hostname(network_id => $options{network_id})
+                );
+                foreach (@$datas) {
+                    $result->{ $_->{serial} } = $_->{connectionStats};
+                }
+                return $result;
+            }
         );
-        foreach (@$datas) {
-            $self->{devices_connection_stats}->{ $options{network_id} }->{ $_->{serial} } = $_->{connectionStats};
-        }
     }
 
     return defined($options{serial}) ?
@@ -539,29 +644,19 @@ sub get_network_device_connection_stats {
         $self->{devices_connection_stats}->{ $options{network_id} };
 }
 
-sub get_device_wireless_connection_stats {
-    my ($self, %options) = @_;
-
-    if (!defined($self->{devices_connection_stats}->{ $options{serial} })) {
-        $self->{devices_connection_stats}->{ $options{serial} } = {};
-        my $datas = $self->request_api(
-            endpoint => '/devices/' . $options{serial} . '/wireless/connectionStats',
-            get_param => [ 'timespan=' . $self->{timespan} ],
-            hostname => $self->get_shard_hostname(serial => $options{serial})
-        );
-        $self->{devices_connection_stats}->{ $options{serial} } = $datas->{connectionStats};
-    }
-
-    return $self->{devices_connection_stats}->{ $options{serial} };
-}
-
 sub get_network_device_performance {
     my ($self, %options) = @_;
 
-    $self->request_api(
-        endpoint => '/devices/' . $options{serial} . '/appliance/performance',
-        hostname => $self->get_shard_hostname(network_id => $options{network_id}),
-        ignore_codes => { 400 => 1, 204 => 1 }
+    return $self->get_extra_cache_value(
+        bucket => 'device_performance',
+        key => $options{serial},
+        callback => sub {
+            return $self->request_api(
+                endpoint => '/devices/' . $options{serial} . '/appliance/performance',
+                hostname => $self->get_shard_hostname(network_id => $options{network_id}),
+                ignore_codes => { 400 => 1, 204 => 1 }
+            );
+        }
     );
 }
 
@@ -583,10 +678,16 @@ sub get_organization_api_requests_overview {
 sub get_networks_connection_stats {
     my ($self, %options) = @_;
 
-    return $self->request_api(
-        endpoint => '/networks/' . $options{network_id},
-        hostname => $self->get_shard_hostname(network_id => $options{network_id}),
-        ignore_codes => { 400 => 1 }
+    return $self->get_extra_cache_value(
+        bucket => 'networks_connection_stats',
+        key => $options{network_id},
+        callback => sub {
+            return $self->request_api(
+                endpoint => '/networks/' . $options{network_id},
+                hostname => $self->get_shard_hostname(network_id => $options{network_id}),
+                ignore_codes => { 400 => 1 }
+            );
+        }
     );
 }
 
@@ -667,6 +768,22 @@ Define the organizations to monitor (regular expression).
 =item B<--cache-use>
 
 Use the cache file instead of requesting the API (the cache file can be created with the cache mode).
+
+=item B<--use-extra-cache>
+
+Cache the per-device and per-network API responses (connection stats, performance, switch port statuses)
+in a file shared by all the services using the same API token, hostname and timespan to lowers the number 
+of API requests when one service is defined per device.
+Traffic data (clients, wireless usage history) is never cached because traffic is computed between two checks.
+
+=item B<--reload-extra-cache-time>
+
+Define the time, in minutes, during which the extra cache entries are reused (default: 10).
+
+=item B<--rate-limit-retries>
+
+Define how many times a request is retried when the API answers "429 Too Many Requests"
+before exiting with an UNKNOWN status (default: 3).
 
 =back
 
