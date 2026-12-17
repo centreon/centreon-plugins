@@ -60,6 +60,7 @@ use rasn_snmp::{
     v2c::Message,
     v3::VarBindValue::EndOfMibView,
 };
+use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, convert::TryInto};
 // FailedToConnectToHost/InvalidSnmpPduDecode/InvalidSnmpPduEncode/info/trace/
 // UdpSocket are used only by the #[cfg(not(test))] variant of
@@ -270,16 +271,23 @@ fn snmp_v1_get(session: &mut Session, oid_list: &[&str], names: &[&str]) -> Resu
 }
 
 /// The SNMP value type decoded from a single OID's response.
-#[derive(Debug, Clone, PartialEq, Eq)]
+///
+/// The unsigned types keep apart what SNMP keeps apart, because a counter
+/// that decreased between two executions is handled according to its width:
+/// see [`crate::cache`]. They are serialized with their type in the cache file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum ValueType {
     /// A 64-bit signed integer (covers INTEGER and TimeTicks).
     Integer(i64),
     /// A textual value (OCTET STRING, OBJECT IDENTIFIER, IpAddress, Opaque).
     String(String),
-    /// A 64-bit unsigned counter (covers Counter32, Counter64, and
-    /// Gauge32/Unsigned32 — none of these ever go negative or need signed
-    /// arithmetic, so they share one representation).
+    /// A 32-bit counter (Counter32), which wraps to 0 after 2^32 - 1.
+    Counter32(u64),
+    /// A 64-bit counter (Counter64).
     Counter64(u64),
+    /// A 32-bit gauge (Gauge32/Unsigned32), which may go up and down.
+    Gauge32(u64),
 }
 
 impl ValueType {
@@ -290,7 +298,9 @@ impl ValueType {
     fn as_f64(&self) -> Option<f64> {
         match self {
             ValueType::Integer(i) => Some(*i as f64),
-            ValueType::Counter64(i) => Some(*i as f64),
+            ValueType::Counter32(i) | ValueType::Counter64(i) | ValueType::Gauge32(i) => {
+                Some(*i as f64)
+            }
             ValueType::String(_) => None,
         }
     }
@@ -332,7 +342,7 @@ fn value_from_varbind(value: &VarBindValue) -> Result<Option<ValueType>> {
                     bytes[0], bytes[1], bytes[2], bytes[3]
                 ))
             }
-            ApplicationSyntax::Counter(counter) => ValueType::Counter64(counter.0.into()),
+            ApplicationSyntax::Counter(counter) => ValueType::Counter32(counter.0.into()),
             ApplicationSyntax::Ticks(time_ticks) => ValueType::Integer(time_ticks.0.into()),
             ApplicationSyntax::Arbitrary(opaque) => ValueType::String(
                 opaque
@@ -342,7 +352,7 @@ fn value_from_varbind(value: &VarBindValue) -> Result<Option<ValueType>> {
                     .collect(),
             ),
             ApplicationSyntax::BigCounter(counter64) => ValueType::Counter64(counter64.0),
-            ApplicationSyntax::Unsigned(gauge) => ValueType::Counter64(gauge.0.into()),
+            ApplicationSyntax::Unsigned(gauge) => ValueType::Gauge32(gauge.0.into()),
         },
     };
     Ok(Some(typ))
@@ -364,7 +374,23 @@ fn value_from_varbind(value: &VarBindValue) -> Result<Option<ValueType>> {
 pub struct SnmpResult {
     /// Collected values from this SNMP query, indexed by OID name.
     pub items: HashMap<String, ExprResult>,
+    /// The numeric values of `items` as the agent sent them, with their SNMP
+    /// type and the index of their instance, in the same order as the vector
+    /// of `items` they belong to. Deltas between two executions are computed
+    /// from these, so that a value is matched to the previous one of the same
+    /// instance and keeps its full 64-bit precision.
+    pub samples: HashMap<String, Vec<Sample>>,
     last_oid: Vec<u32>,
+}
+
+/// A numeric value collected for one instance.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sample {
+    /// The OID suffix identifying the instance (e.g. `"12"` for the ifIndex 12
+    /// of a walked table), or an empty string for a scalar.
+    pub index: String,
+    /// The value with its SNMP type.
+    pub value: ValueType,
 }
 
 /// Retrieves the values of several OIDs in a single Get request.
@@ -446,10 +472,7 @@ pub fn snmp_get(session: &mut Session, oid_list: &[&str], names: &[&str]) -> Res
 pub fn snmp_bulk_walk(session: &mut Session, oid: &str, snmp_name: &str) -> Result<SnmpResult> {
     let oid_init = oid_to_vec(oid)?;
     let mut oid_tab = &oid_init;
-    let mut retval = SnmpResult {
-        items: HashMap::new(),
-        last_oid: Vec::new(),
-    };
+    let mut retval = SnmpResult::new(HashMap::new());
     loop {
         let Some(decoded) = session.walk_request(oid_tab)? else {
             break;
@@ -487,10 +510,7 @@ pub fn snmp_bulk_walk_with_labels(
 ) -> Result<SnmpResult> {
     let oid_init = oid_to_vec(oid)?;
     let mut oid_tab = &oid_init;
-    let mut retval = SnmpResult {
-        items: HashMap::new(),
-        last_oid: Vec::new(),
-    };
+    let mut retval = SnmpResult::new(HashMap::new());
     loop {
         let Some(decoded) = session.walk_request(oid_tab)? else {
             break;
@@ -509,16 +529,18 @@ impl SnmpResult {
     pub fn new(items: HashMap<String, ExprResult>) -> SnmpResult {
         SnmpResult {
             items,
+            samples: HashMap::new(),
             last_oid: Vec::new(),
         }
     }
 
     /// Stores a decoded value under `key`, appending to the existing vector when
     /// this key has already been seen (walk operations collect one entry per OID).
+    /// A numeric value is also kept as a [`Sample`] of the instance `index`.
     /// Return an error when the key previously held a String and inserting a number (and
     /// vice-versa) this would mean a single OID column changed SNMP type mid-collection, which
     /// indicates a malformed response.
-    fn store(&mut self, key: String, typ: ValueType) -> Result<()> {
+    fn store(&mut self, key: String, index: &str, typ: ValueType) -> Result<()> {
         match typ {
             ValueType::String(s) => match self.items.entry(key) {
                 std::collections::hash_map::Entry::Occupied(mut e) => match e.get_mut() {
@@ -538,7 +560,7 @@ impl SnmpResult {
                 let value = typ.as_f64().ok_or_else(|| InvalidSnmpValue {
                     detail: "Expected a numeric SNMP value, got a string".to_string(),
                 })?;
-                match self.items.entry(key) {
+                match self.items.entry(key.clone()) {
                     std::collections::hash_map::Entry::Occupied(mut e) => match e.get_mut() {
                         ExprResult::Vector(v) => v.push(value),
                         _ => {
@@ -554,6 +576,10 @@ impl SnmpResult {
                         e.insert(ExprResult::Vector(vec![value]));
                     }
                 }
+                self.samples.entry(key).or_default().push(Sample {
+                    index: index.to_string(),
+                    value: typ,
+                });
             }
         }
         Ok(())
@@ -563,8 +589,9 @@ impl SnmpResult {
     /// and, for walk operations, detects when the response has moved past the
     /// requested subtree.
     ///
-    /// `key_for` maps a variable (by index and full OID name) to the key(s) its
-    /// value should be stored under; returning an empty vector skips it.
+    /// `key_for` maps a variable (by position in the response and full OID
+    /// name) to the key(s) its value should be stored under, each with the
+    /// index of its instance; returning an empty vector skips it.
     ///
     /// # Returns
     /// `true` if the walk should terminate (for walk operations)
@@ -573,7 +600,7 @@ impl SnmpResult {
         decoded: Pdus,
         oid: &str,
         walk: bool,
-        mut key_for: impl FnMut(usize, &str) -> Vec<String>,
+        mut key_for: impl FnMut(usize, &str) -> Vec<(String, String)>,
     ) -> Result<bool> {
         let mut completed = false;
         // the names received have no leading dot, unlike the OIDs a collection may declare
@@ -593,8 +620,8 @@ impl SnmpResult {
                     continue;
                 };
 
-                for key in key_for(idx, &name) {
-                    self.store(key, typ.clone())?;
+                for (key, index) in key_for(idx, &name) {
+                    self.store(key, &index, typ.clone())?;
                 }
             }
         }
@@ -613,11 +640,11 @@ impl SnmpResult {
         walk: bool,
     ) -> Result<bool> {
         self.process_response(decoded, oid, walk, |_idx, name| {
-            let prefix = name.rfind('.').map_or(name, |i| &name[..i]);
+            let (prefix, index) = name.rsplit_once('.').unwrap_or((name, ""));
             labels
                 .iter()
                 .filter(|(label, _)| prefix.ends_with(label.as_str()))
-                .map(|(_, out_name)| format!("{}.{}", snmp_name, out_name))
+                .map(|(_, out_name)| (format!("{}.{}", snmp_name, out_name), index.to_string()))
                 .collect()
         })
     }
@@ -632,7 +659,7 @@ impl SnmpResult {
         walk: bool,
     ) -> Result<bool> {
         self.process_response(decoded, oid, walk, |idx, _name| {
-            vec![names[idx].to_string()]
+            vec![(names[idx].to_string(), String::new())]
         })
     }
 
@@ -645,10 +672,23 @@ impl SnmpResult {
         snmp_name: &str,
         walk: bool,
     ) -> Result<bool> {
-        self.process_response(decoded, oid, walk, |_idx, _name| {
-            vec![snmp_name.to_string()]
+        self.process_response(decoded, oid, walk, |_idx, name| {
+            vec![(snmp_name.to_string(), instance_index(oid, name))]
         })
     }
+}
+
+/// Returns the index of the instance `name` in the walked table `base`: the
+/// part of the OID after the base, without its leading dot (e.g. `"12"` for
+/// `1.3.6.1.2.1.2.2.1.10.12` under `.1.3.6.1.2.1.2.2.1.10`). Leading dots are
+/// ignored on both sides; an OID outside the base is returned whole.
+fn instance_index(base: &str, name: &str) -> String {
+    let base = base.trim_start_matches('.');
+    let name = name.trim_start_matches('.');
+    name.strip_prefix(base)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .unwrap_or(name)
+        .to_string()
 }
 
 /// Helper function to parse a numerical oid and return a vector containing the list of id composing
@@ -1019,6 +1059,20 @@ mod tests {
     }
 
     #[test]
+    fn snmp_bulk_walk_keeps_the_index_of_each_instance() {
+        let result = snmp_bulk_walk(&mut session(), CPU_TABLE_OID, "cpu").unwrap();
+        let indexes: Vec<String> = result
+            .samples
+            .get("cpu")
+            .unwrap()
+            .iter()
+            .map(|sample| sample.index.clone())
+            .collect();
+        let expected: Vec<String> = (1..=CPU_TABLE_LEN).map(|i| i.to_string()).collect();
+        assert_eq!(indexes, expected);
+    }
+
+    #[test]
     fn a_walk_of_an_oid_with_a_leading_dot_collects_the_subtree() {
         let oid = format!(".{CPU_TABLE_OID}");
         let result = snmp_bulk_walk(&mut session(), &oid, "cpu").unwrap();
@@ -1245,7 +1299,7 @@ mod tests {
             ),
             (
                 ApplicationSyntax::Counter(Counter(4_000_000_000)),
-                ValueType::Counter64(4_000_000_000),
+                ValueType::Counter32(4_000_000_000),
             ),
             (
                 ApplicationSyntax::Ticks(TimeTicks(12345)),
@@ -1257,7 +1311,7 @@ mod tests {
             ),
             (
                 ApplicationSyntax::Unsigned(Gauge(999)),
-                ValueType::Counter64(999),
+                ValueType::Gauge32(999),
             ),
         ];
         for (app, expected) in cases {
@@ -1285,15 +1339,66 @@ mod tests {
     fn store_accumulates_numeric_values_under_the_same_key() {
         let mut result = SnmpResult::new(HashMap::new());
         result
-            .store("k".to_string(), ValueType::Integer(1))
+            .store("k".to_string(), "", ValueType::Integer(1))
             .unwrap();
         result
-            .store("k".to_string(), ValueType::Counter64(2))
+            .store("k".to_string(), "", ValueType::Counter64(2))
             .unwrap();
 
         assert_eq!(
             result.items.get("k").unwrap(),
             &ExprResult::Vector(vec![1.0, 2.0])
+        );
+        assert_eq!(
+            result.samples.get("k").unwrap(),
+            &vec![
+                Sample {
+                    index: String::new(),
+                    value: ValueType::Integer(1)
+                },
+                Sample {
+                    index: String::new(),
+                    value: ValueType::Counter64(2)
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn store_keeps_no_sample_for_string_values() {
+        let mut result = SnmpResult::new(HashMap::new());
+        result
+            .store("k".to_string(), "1", ValueType::String("a".to_string()))
+            .unwrap();
+        assert!(result.samples.is_empty());
+    }
+
+    #[test]
+    fn store_keeps_the_full_precision_of_a_counter64() {
+        let mut result = SnmpResult::new(HashMap::new());
+        let big = (1_u64 << 53) + 1;
+        result
+            .store("k".to_string(), "", ValueType::Counter64(big))
+            .unwrap();
+        assert_eq!(
+            result.samples.get("k").unwrap()[0].value,
+            ValueType::Counter64(big)
+        );
+    }
+
+    #[test]
+    fn instance_index_is_the_oid_suffix_after_the_walked_base() {
+        assert_eq!(
+            instance_index(".1.3.6.1.2.1.2.2.1.10", "1.3.6.1.2.1.2.2.1.10.12"),
+            "12"
+        );
+        assert_eq!(
+            instance_index("1.3.6.1.2.1.4.20.1.1", "1.3.6.1.2.1.4.20.1.1.10.0.0.1"),
+            "10.0.0.1"
+        );
+        assert_eq!(
+            instance_index("1.3.6.1.2.1.25", "1.3.6.1.2.1.250.1"),
+            "1.3.6.1.2.1.250.1"
         );
     }
 
@@ -1301,11 +1406,11 @@ mod tests {
     fn store_accumulates_string_values_under_the_same_key() {
         let mut result = SnmpResult::new(HashMap::new());
         result
-            .store("k".to_string(), ValueType::String("a".to_string()))
+            .store("k".to_string(), "", ValueType::String("a".to_string()))
             .unwrap();
 
         result
-            .store("k".to_string(), ValueType::String("b".to_string()))
+            .store("k".to_string(), "", ValueType::String("b".to_string()))
             .unwrap();
         assert_eq!(
             result.items.get("k").unwrap(),
@@ -1318,12 +1423,12 @@ mod tests {
         let mut result = SnmpResult::new(HashMap::new());
 
         result
-            .store("k".to_string(), ValueType::Integer(1))
+            .store("k".to_string(), "", ValueType::Integer(1))
             .unwrap();
         // store fail when inserting string after integer in the same key
         assert!(
             result
-                .store("k".to_string(), ValueType::String("oops".to_string()))
+                .store("k".to_string(), "", ValueType::String("oops".to_string()))
                 .is_err()
         );
     }
@@ -1332,12 +1437,12 @@ mod tests {
     fn store_return_err_when_a_key_switches_from_string_to_numeric() {
         let mut result = SnmpResult::new(HashMap::new());
         result
-            .store("k".to_string(), ValueType::String("oops".to_string()))
+            .store("k".to_string(), "", ValueType::String("oops".to_string()))
             .unwrap();
         // store fail when inserting string after integer in the same key
         assert!(
             result
-                .store("k".to_string(), ValueType::Integer(1))
+                .store("k".to_string(), "", ValueType::Integer(1))
                 .is_err()
         );
     }
@@ -1405,5 +1510,6 @@ mod tests {
             result.items.get("iface.out").unwrap(),
             &ExprResult::Vector(vec![200.0])
         );
+        assert_eq!(result.samples.get("iface.in").unwrap()[0].index, "1");
     }
 }
