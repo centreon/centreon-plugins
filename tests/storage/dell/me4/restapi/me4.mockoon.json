@@ -132,6 +132,62 @@
       "streamingInterval": 0
     },
     {
+      "uuid": "3c63db92-319f-48a5-a387-68904ed93768",
+      "type": "http",
+      "documentation": "",
+      "method": "get",
+      "endpoint": "api/login/263f029e5e6b9e0d517cb80d66e78903",
+      "responses": [
+        {
+          "uuid": "14513c67-5f71-4e6a-b8ab-43dce4217aa8",
+          "body": "{\n  \"status\": [\n    {\n      \"response-type\": \"Success\",\n      \"response-type-numeric\": 0,\n      \"response\": \"263f029e5e6b9e0d517cb80d66e78903\"\n    }\n  ]\n}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "",
+          "headers": [
+            {
+              "key": "access-control-allow-headers",
+              "value": "Content-Type, Origin, Accept, Authorization, Content-Length, X-Requested-With"
+            },
+            {
+              "key": "access-control-allow-methods",
+              "value": "GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS"
+            },
+            {
+              "key": "access-control-allow-origin",
+              "value": "*"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'none'"
+            },
+            {
+              "key": "content-type",
+              "value": "text/html; charset=utf-8"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        }
+      ],
+      "responseMode": null,
+      "streamingMode": null,
+      "streamingInterval": 0
+    },
+    {
       "uuid": "dd4ccae3-54c6-4466-a2be-a9aa5c6e1a7e",
       "type": "http",
       "documentation": "",
@@ -195,6 +251,58 @@
       "endpoint": "api/show/ports",
       "responses": [
         {
+          "uuid": "14be049c-754f-4c4c-890d-21cc6024163b",
+          "body": "{\n  \"status\": [\n    {\n      \"response-type\": \"Success\",\n      \"response-type-numeric\": 0,\n      \"response\": \"Command completed successfully.\"\n    }\n  ],\n  \"port\": [\n    {\n      \"object-name\": \"ports\",\n      \"meta\": \"/meta/port\",\n      \"durable-id\": \"hostport_A2\",\n      \"controller\": \"A\",\n      \"controller-numeric\": 1,\n      \"port\": \"A2\",\n      \"url\": \"/ports/A2\",\n      \"port-type\": \"FC\",\n      \"port-type-numeric\": 6,\n      \"media\": \"FC(P)\",\n      \"target-id\": \"227000c0ff000001\",\n      \"status\": \"Up\",\n      \"status-numeric\": 0,\n      \"actual-speed\": \"32Gb\",\n      \"actual-speed-numeric\": 16,\n      \"configured-speed\": \"Auto\",\n      \"configured-speed-numeric\": 3,\n      \"fan-out\": 1,\n      \"health\": \"OK\",\n      \"health-numeric\": 0,\n      \"health-reason\": \"\",\n      \"health-recommendation\": \"\",\n      \"fc-port\": [\n        {\n          \"object-name\": \"port-details\",\n          \"meta\": \"/meta/fc-port\",\n          \"configured-topology\": \"PTP\",\n          \"configured-topology-numeric\": 1,\n          \"primary-loop-id\": \"N/A\",\n          \"sfp-status\": \"OK\",\n          \"sfp-status-numeric\": 3,\n          \"sfp-present\": \"Present\",\n          \"sfp-present-numeric\": 1,\n          \"sfp-vendor\": \"Dell\",\n          \"sfp-part-number\": \"SFP-TEST-0001\",\n          \"sfp-revision\": \"13\",\n          \"sfp-supported-speeds\": \"8G,16G,32G\",\n          \"sfp-supported-speeds-numeric\": 104\n        }\n      ]\n    },\n    {\n      \"object-name\": \"ports\",\n      \"meta\": \"/meta/port\",\n      \"durable-id\": \"hostport_A3\",\n      \"controller\": \"A\",\n      \"controller-numeric\": 1,\n      \"port\": \"A3\",\n      \"url\": \"/ports/A3\",\n      \"port-type\": \"FC\",\n      \"port-type-numeric\": 6,\n      \"media\": \"FC(-)\",\n      \"target-id\": \"237000c0ff000002\",\n      \"status\": \"Disconnected\",\n      \"status-numeric\": 6,\n      \"actual-speed\": \"\",\n      \"actual-speed-numeric\": 255,\n      \"configured-speed\": \"Auto\",\n      \"configured-speed-numeric\": 3,\n      \"fan-out\": 1,\n      \"health\": \"OK\",\n      \"health-numeric\": 0,\n      \"health-reason\": \"\",\n      \"health-recommendation\": \"\",\n      \"fc-port\": [\n        {\n          \"object-name\": \"port-details\",\n          \"meta\": \"/meta/fc-port\",\n          \"configured-topology\": \"PTP\",\n          \"configured-topology-numeric\": 1,\n          \"primary-loop-id\": \"N/A\",\n          \"sfp-status\": \"Not present\",\n          \"sfp-status-numeric\": 2,\n          \"sfp-present\": \"Not Present\",\n          \"sfp-present-numeric\": 0,\n          \"sfp-vendor\": \"\",\n          \"sfp-part-number\": \"\",\n          \"sfp-revision\": \"\",\n          \"sfp-supported-speeds\": \"N/A\",\n          \"sfp-supported-speeds-numeric\": 0\n        }\n      ]\n    },\n    {\n      \"object-name\": \"ports\",\n      \"meta\": \"/meta/port\",\n      \"durable-id\": \"hostport_B2\",\n      \"controller\": \"B\",\n      \"controller-numeric\": 2,\n      \"port\": \"B2\",\n      \"url\": \"/ports/B2\",\n      \"port-type\": \"FC\",\n      \"port-type-numeric\": 6,\n      \"media\": \"FC(P)\",\n      \"target-id\": \"267000c0ff000003\",\n      \"status\": \"Error\",\n      \"status-numeric\": 2,\n      \"actual-speed\": \"\",\n      \"actual-speed-numeric\": 255,\n      \"configured-speed\": \"Auto\",\n      \"configured-speed-numeric\": 3,\n      \"fan-out\": 1,\n      \"health\": \"Fault\",\n      \"health-numeric\": 2,\n      \"health-reason\": \"The port is reporting an error condition.\",\n      \"health-recommendation\": \"\",\n      \"fc-port\": [\n        {\n          \"object-name\": \"port-details\",\n          \"meta\": \"/meta/fc-port\",\n          \"configured-topology\": \"PTP\",\n          \"configured-topology-numeric\": 1,\n          \"primary-loop-id\": \"N/A\",\n          \"sfp-status\": \"OK\",\n          \"sfp-status-numeric\": 3,\n          \"sfp-present\": \"Present\",\n          \"sfp-present-numeric\": 1,\n          \"sfp-vendor\": \"Dell\",\n          \"sfp-part-number\": \"SFP-TEST-0001\",\n          \"sfp-revision\": \"13\",\n          \"sfp-supported-speeds\": \"8G,16G,32G\",\n          \"sfp-supported-speeds-numeric\": 104\n        }\n      ]\n    }\n  ]\n}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Port status mapping (CTOR-2582, data from issue #6360)",
+          "headers": [
+            {
+              "key": "access-control-allow-headers",
+              "value": "Content-Type, Origin, Accept, Authorization, Content-Length, X-Requested-With"
+            },
+            {
+              "key": "access-control-allow-methods",
+              "value": "GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS"
+            },
+            {
+              "key": "access-control-allow-origin",
+              "value": "*"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'none'"
+            },
+            {
+              "key": "content-type",
+              "value": "text/html; charset=utf-8"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Sessionkey",
+              "value": "263f029e5e6b9e0d517cb80d66e78903",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
           "uuid": "036550d5-32cb-4cd5-91aa-270262e88c78",
           "body": "{\n  \"status\": [\n    {\n      \"response-type\": \"Success\",\n      \"response-type-numeric\": 0,\n      \"response\": \"Command completed successfully.\"\n    }\n  ],\n  \"port\": [\n    {\n      \"port\": \"A0\",\n      \"durable-id\": \"port-A0-123\",\n      \"health-numeric\": 0,\n      \"status-numeric\": 0\n    },\n    {\n      \"port\": \"B0\",\n      \"durable-id\": \"port-B0-456\",\n      \"health-numeric\": 0,\n      \"status-numeric\": 0\n    }\n  ]\n}",
           "latency": 0,
@@ -234,7 +342,7 @@
           "rulesOperator": "OR",
           "disableTemplating": false,
           "fallbackTo404": false,
-          "default": false,
+          "default": true,
           "crudKey": "id",
           "callbacks": []
         }
@@ -428,6 +536,10 @@
     {
       "type": "route",
       "uuid": "cc5bbbf0-12ab-4cde-b1e2-f9f8d2c3e4f5"
+    },
+    {
+      "type": "route",
+      "uuid": "3c63db92-319f-48a5-a387-68904ed93768"
     },
     {
       "type": "route",
