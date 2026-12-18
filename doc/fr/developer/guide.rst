@@ -1,3 +1,7 @@
+.. warning::
+
+   This legacy developer documentation is outdated and being replaced by `doc/perl/ <../../perl/>`_ and the ``ARCHITECTURE.md`` files listed in the `repository map <../../../ARCHITECTURE.md>`_. On conflict, the new documentation wins. Start with `doc/documentation.md <../../documentation.md>`_.
+
 ***********
 Description
 ***********

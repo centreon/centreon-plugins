@@ -26,3 +26,8 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Claude Code: CLAUDE.md is shared and tracked, personal variants stay local
+**/CLAUDE.local.md
+**/.claude/settings.local.json
+**/.claude/worktrees/
