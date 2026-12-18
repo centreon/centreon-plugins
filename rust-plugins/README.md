@@ -95,6 +95,33 @@ With SNMP v1 (`--snmp-version=1`), walks use GetNext requests instead of GetBulk
 need one round trip per value. SNMP v1 cannot carry 64-bit counters: the agent does not hold
 them for a `Get` query, and a walk skips them.
 
+## Deltas between two executions
+
+A collection computes what happened since the previous check with `Delta({x})`, the difference
+for each instance of the collected value `{x}`, and `Rate({x})`, the same per second:
+
+```json
+{ "name": "interface.traffic.in.bitspersecond", "prefix": "{ifName}",
+  "value": "Rate({ifHCInOctets}) * 8", "uom": "b/s", "min": 0 }
+```
+
+The previous values are kept in a cache file, the equivalent of the Perl plugins' statefiles:
+
+- it is stored in `/var/lib/centreon/centplugins`, or in the directory given by `--cache-dir`;
+- its name is `rs-snmp_<host>_<port>_<hash><suffix>.json`, where the hash covers the collection,
+  its SNMP queries once the command-line overrides are applied (an overridden OID gets its own
+  file) and the `--filter-in`/`--filter-out` filters, and the suffix is the one given by
+  `--cache-suffix` (letters, digits, `.`, `-`, `_`). The SNMP community is not part of the name:
+  two services using the same collection on the same host with different communities, such as
+  Cisco `community@vlan` views, must be told apart with `--cache-suffix`.
+
+Values are matched by instance index. A Counter32 that decreased has wrapped; any other value
+that decreased was reset (device restart, counters cleared), and its delta is its current value.
+The first execution reports `UNKNOWN`, as does a cache file that cannot be read (it is then
+reset) or written. An instance without a previous value has no metric until the next execution.
+
+## Debugging a collection
+
 Useful options when writing or debugging a collection:
 
 - `--check-format`: check the validity of the JSON file and exit, with the monitoring exit
