@@ -42,6 +42,8 @@ pub Function: Box<ast::Expr<'input>> = {
 	b"Average" => Ok(Box::new(ast::Expr::Fn(ast::Func::Average, a))),
 	b"Max" => Ok(Box::new(ast::Expr::Fn(ast::Func::Max, a))),
 	b"Min" => Ok(Box::new(ast::Expr::Fn(ast::Func::Min, a))),
+	b"Delta" => Ok(Box::new(ast::Expr::Fn(ast::Func::Delta, a))),
+	b"Rate" => Ok(Box::new(ast::Expr::Fn(ast::Func::Rate, a))),
 	_ => Err(ParseError::User {
 	  error: lexer::LexicalError::UnknownFunction(String::from_utf8_lossy(f).into_owned()),
 	}),

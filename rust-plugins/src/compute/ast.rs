@@ -20,9 +20,9 @@
 
 //! Abstract syntax tree and expression evaluation.
 
-use crate::snmp::SnmpResult;
+use crate::{cache::Counters, snmp::SnmpResult};
 use log::{info, trace, warn};
-use std::str;
+use std::{collections::BTreeSet, str};
 
 /// An expression node in the AST.
 #[derive(Debug)]
@@ -45,7 +45,19 @@ pub enum Expr<'input> {
 
 /// Aggregation functions for collapsing vectors to scalars.
 /// The names of the functions an expression can call, as written in a collection.
-pub const FUNCTIONS: [&str; 3] = ["Average", "Max", "Min"];
+pub const FUNCTIONS: [&str; 5] = ["Average", "Delta", "Max", "Min", "Rate"];
+
+/// Where `Delta()` and `Rate()` find the previous execution.
+#[derive(Debug, Clone, Copy)]
+pub enum CounterSource<'a> {
+    /// No cache: these functions cannot be computed.
+    Unavailable,
+    /// `--check-format`: no cache is read, the functions evaluate their
+    /// argument so that the rest of the expression can be checked.
+    DryRun,
+    /// The previous execution, read from the cache.
+    Cache(&'a Counters),
+}
 
 #[derive(Debug)]
 pub enum Func {
@@ -55,6 +67,10 @@ pub enum Func {
     Min,
     /// Compute the maximum value.
     Max,
+    /// Compute the difference with the previous execution, per instance.
+    Delta,
+    /// Compute the difference with the previous execution per second, per instance.
+    Rate,
 }
 
 /// Result of evaluating an expression: either a numeric value/vector or a string.
@@ -427,11 +443,44 @@ impl<'input> Expr<'input> {
         }
     }
 
+    /// Adds to `ids` the identifiers this expression passes to `Delta()` or
+    /// `Rate()`: those whose values must be kept for the next execution.
+    pub fn counter_ids(&self, ids: &mut BTreeSet<String>) {
+        match self {
+            Expr::Fn(Func::Delta | Func::Rate, arg) => {
+                if let Expr::Id(key) = arg.as_ref() {
+                    ids.insert(String::from_utf8_lossy(key).into_owned());
+                }
+            }
+            Expr::Fn(_, arg) => arg.counter_ids(ids),
+            Expr::OpPlus(left, right)
+            | Expr::OpMinus(left, right)
+            | Expr::OpStar(left, right)
+            | Expr::OpSlash(left, right) => {
+                left.counter_ids(ids);
+                right.counter_ids(ids);
+            }
+            Expr::Id(_) | Expr::Number(_) => {}
+        }
+    }
+
+    /// Recursively evaluates this expression against the collected SNMP results,
+    /// without the previous execution: `Delta()` and `Rate()` fail.
+    #[cfg(test)]
+    pub fn eval(&self, collect: &Vec<SnmpResult>) -> Result<ExprResult, String> {
+        self.eval_with(collect, CounterSource::Unavailable)
+    }
+
     /// Recursively evaluates this expression against the collected SNMP results.
     ///
     /// Resolves identifiers by searching through the `collect` vector, applies
-    /// operators element-wise for vectors, and evaluates functions.
-    pub fn eval(&self, collect: &Vec<SnmpResult>) -> Result<ExprResult, String> {
+    /// operators element-wise for vectors, and evaluates functions, taking the
+    /// previous execution needed by `Delta()` and `Rate()` from `counters`.
+    pub fn eval_with(
+        &self,
+        collect: &Vec<SnmpResult>,
+        counters: CounterSource,
+    ) -> Result<ExprResult, String> {
         match self {
             Expr::Number(n) => Ok(ExprResult::Number(*n)),
             Expr::Id(key) => {
@@ -461,12 +510,23 @@ impl<'input> Expr<'input> {
                 }
                 Ok(ExprResult::Number(0.0))
             }
-            Expr::OpPlus(left, right) => left.eval(collect)? + right.eval(collect)?,
-            Expr::OpMinus(left, right) => left.eval(collect)? - right.eval(collect)?,
-            Expr::OpStar(left, right) => left.eval(collect)? * right.eval(collect)?,
-            Expr::OpSlash(left, right) => left.eval(collect)? / right.eval(collect)?,
+            Expr::OpPlus(left, right) => {
+                left.eval_with(collect, counters)? + right.eval_with(collect, counters)?
+            }
+            Expr::OpMinus(left, right) => {
+                left.eval_with(collect, counters)? - right.eval_with(collect, counters)?
+            }
+            Expr::OpStar(left, right) => {
+                left.eval_with(collect, counters)? * right.eval_with(collect, counters)?
+            }
+            Expr::OpSlash(left, right) => {
+                left.eval_with(collect, counters)? / right.eval_with(collect, counters)?
+            }
+            Expr::Fn(func @ (Func::Delta | Func::Rate), expr) => {
+                eval_counter(func, expr, collect, counters)
+            }
             Expr::Fn(func, expr) => {
-                let v = expr.eval(collect)?;
+                let v = expr.eval_with(collect, counters)?;
                 match func {
                     Func::Average => match v {
                         ExprResult::Number(n) => Ok(ExprResult::Number(n)),
@@ -503,6 +563,7 @@ impl<'input> Expr<'input> {
                         }
                         _ => Err("Max() requires a number or a vector".to_string()),
                     },
+                    Func::Delta | Func::Rate => Err(format!("{:?}() is evaluated apart", func)),
                 }
             }
         }
@@ -516,5 +577,54 @@ impl<'input> Expr<'input> {
         } else {
             b"Bad value"
         }
+    }
+}
+
+/// Evaluates `Delta({id})` or `Rate({id})`: for each instance of `id`, the
+/// difference with the previous execution (per second for `Rate`), or NaN when
+/// the instance has no previous value yet. A single instance gives a number,
+/// as a plain identifier does.
+fn eval_counter(
+    func: &Func,
+    arg: &Expr,
+    collect: &Vec<SnmpResult>,
+    counters: CounterSource,
+) -> Result<ExprResult, String> {
+    let name = if matches!(func, Func::Delta) {
+        "Delta"
+    } else {
+        "Rate"
+    };
+    let Expr::Id(key) = arg else {
+        return Err(format!("{}() requires an identifier such as {{x}}", name));
+    };
+    let counters = match counters {
+        CounterSource::DryRun => return arg.eval_with(collect, counters),
+        CounterSource::Unavailable => {
+            return Err(format!("{}() cannot be computed without a cache", name));
+        }
+        CounterSource::Cache(counters) => counters,
+    };
+    let key = str::from_utf8(key).map_err(|_| "Error reading a macro : invalid utf8 string")?;
+    let samples = match collect.iter().find_map(|result| result.samples.get(key)) {
+        Some(samples) => samples,
+        None if collect.iter().any(|result| result.items.contains_key(key)) => {
+            return Err(format!(
+                "{}() requires a numeric value collected from the device: {{{}}} is not one",
+                name, key
+            ));
+        }
+        // nothing collected for this identifier: no instance to report
+        None => return Ok(ExprResult::Vector(Vec::new())),
+    };
+    let mut values = counters.deltas(key, samples);
+    if matches!(func, Func::Rate) {
+        let elapsed = counters.elapsed() as f64;
+        values.iter_mut().for_each(|value| *value /= elapsed);
+    }
+    info!("{}({{{}}}) has value {:?}", name, key, values);
+    match values.as_slice() {
+        [value] => Ok(ExprResult::Number(*value)),
+        _ => Ok(ExprResult::Vector(values)),
     }
 }

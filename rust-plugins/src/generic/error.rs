@@ -136,6 +136,15 @@ pub enum Error {
     #[snafu(display("SNMPv3: {}", reason))]
     UsmFailure { reason: String },
 
+    #[snafu(display("Cannot write cache file '{}': {}", path, source))]
+    CacheWrite { path: String, source: io::Error },
+
+    #[snafu(display(
+        "Invalid --cache-suffix '{}': only letters, digits, '.', '-' and '_' are allowed",
+        value
+    ))]
+    InvalidCacheSuffix { value: String },
+
     #[snafu(transparent)]
     Io { source: io::Error },
     #[snafu(transparent)]
