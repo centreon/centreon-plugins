@@ -22,7 +22,7 @@
 
 use crate::{cache::Counters, snmp::SnmpResult};
 use log::{info, trace, warn};
-use std::{collections::BTreeSet, str};
+use std::str;
 
 /// An expression node in the AST.
 #[derive(Debug)]
@@ -443,22 +443,27 @@ impl<'input> Expr<'input> {
         }
     }
 
-    /// Adds to `ids` the identifiers this expression passes to `Delta()` or
-    /// `Rate()`: those whose values must be kept for the next execution.
-    pub fn counter_ids(&self, ids: &mut BTreeSet<String>) {
+    /// Adds to `calls` each identifier this expression passes to `Delta()` or
+    /// `Rate()`, with the name of the function.
+    pub fn counter_calls(&self, calls: &mut Vec<(&'static str, String)>) {
         match self {
-            Expr::Fn(Func::Delta | Func::Rate, arg) => {
+            Expr::Fn(func @ (Func::Delta | Func::Rate), arg) => {
                 if let Expr::Id(key) = arg.as_ref() {
-                    ids.insert(String::from_utf8_lossy(key).into_owned());
+                    let name = if matches!(func, Func::Delta) {
+                        "Delta"
+                    } else {
+                        "Rate"
+                    };
+                    calls.push((name, String::from_utf8_lossy(key).into_owned()));
                 }
             }
-            Expr::Fn(_, arg) => arg.counter_ids(ids),
+            Expr::Fn(_, arg) => arg.counter_calls(calls),
             Expr::OpPlus(left, right)
             | Expr::OpMinus(left, right)
             | Expr::OpStar(left, right)
             | Expr::OpSlash(left, right) => {
-                left.counter_ids(ids);
-                right.counter_ids(ids);
+                left.counter_calls(calls);
+                right.counter_calls(calls);
             }
             Expr::Id(_) | Expr::Number(_) => {}
         }

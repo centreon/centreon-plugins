@@ -177,11 +177,18 @@ fn parse_error_message<T: std::fmt::Debug>(
 /// `Rate()`. An expression that does not parse has none: its error is
 /// reported when it is evaluated.
 pub fn counter_ids(expr: &str) -> BTreeSet<String> {
-    let mut ids = BTreeSet::new();
+    counter_calls(expr).into_iter().map(|(_, id)| id).collect()
+}
+
+/// Returns each identifier that the expression `expr` passes to `Delta()` or
+/// `Rate()`, with the name of the function. An expression that does not parse
+/// has none: its error is reported when it is evaluated.
+pub fn counter_calls(expr: &str) -> Vec<(&'static str, String)> {
+    let mut calls = Vec::new();
     if let Ok(expr) = grammar::ExprParser::new().parse(lexer::Lexer::new(expr)) {
-        expr.counter_ids(&mut ids);
+        expr.counter_calls(&mut calls);
     }
-    ids
+    calls
 }
 
 pub struct Parser<'a> {

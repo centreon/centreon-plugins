@@ -35,7 +35,8 @@ use self::error::Result;
 use crate::{
     cache::{self, CacheOptions, Counters, Previous, Snapshot},
     compute::{
-        Compute, Metric, Parser, ast::ExprResult, counter_ids, macros, threshold::Threshold,
+        Compute, Metric, Parser, ast::ExprResult, counter_calls, counter_ids, macros,
+        threshold::Threshold,
     },
     output::{Output, OutputFormatter},
     overrides,
@@ -316,6 +317,60 @@ impl Command {
             .collect()
     }
 
+    /// Checks that `Delta()` and `Rate()` are only given values declared in the
+    /// collect section.
+    ///
+    /// # Errors
+    /// Returns an error naming the metric, the field and the identifier
+    /// otherwise: the values of a misspelled identifier or a computed one are
+    /// never collected, which would look like a table without any row and
+    /// report a first execution forever.
+    fn check_counter_args(&self) -> Result<()> {
+        let mut declared = BTreeSet::new();
+        for query in &self.collect.snmp {
+            match &query.labels {
+                // a labelled walk only gives its labelled values
+                Some(labels) => declared.extend(
+                    labels
+                        .values()
+                        .map(|label| format!("{}.{}", query.name, label)),
+                ),
+                None => {
+                    declared.insert(query.name.clone());
+                }
+            }
+        }
+        let metrics = self.compute.metrics.iter().map(|m| ("Metric", m));
+        let aggregations = self
+            .compute
+            .aggregations
+            .iter()
+            .flatten()
+            .map(|m| ("Aggregation", m));
+        for (kind, metric) in metrics.chain(aggregations) {
+            let fields = [
+                ("value", Some(&metric.value)),
+                ("min_expr", metric.min_expr.as_ref()),
+                ("max_expr", metric.max_expr.as_ref()),
+            ];
+            for (field, expr) in fields {
+                let Some(expr) = expr else { continue };
+                if let Some((func, id)) = counter_calls(expr)
+                    .into_iter()
+                    .find(|(_, id)| !declared.contains(id))
+                {
+                    return Err(error::Error::InvalidJSON {
+                        message: format!(
+                            "{} \"{}\", field \"{}\": {}() requires a value declared in the collect section: {{{}}} is not one",
+                            kind, metric.name, field, func, id
+                        ),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Reads the previous execution from the cache and stores the current one.
     ///
     /// Returns the previous execution to compute deltas from, or the result to
@@ -488,6 +543,7 @@ impl Command {
         no_data_status: Status,
         cache: &CacheOptions,
     ) -> Result<CmdResult> {
+        self.check_counter_args()?;
         let mut collect = self.execute_snmp_collect(session, check_format)?;
 
         if check_response {
@@ -1227,12 +1283,6 @@ mod tests {
 
     #[test]
     fn counter_on_a_computed_value_is_an_invalid_collection() {
-        let cache = TestCache::new("computed");
-        fs::write(
-            &cache.options.path,
-            r#"{"version":1,"timestamp":990,"values":{"cpu":{"1":{"type":"integer","value":4}}}}"#,
-        )
-        .unwrap();
         let collection = COUNTER_COLLECTION.replace(
             r#"{ "name": "rate", "value": "Rate({cpu})" }
         ] }"#,
@@ -1240,12 +1290,57 @@ mod tests {
         ], "aggregations": [ { "name": "bad", "value": "Delta({metrics.delta})" } ] }"#,
         );
         assert_ne!(collection, COUNTER_COLLECTION);
-        match run(&collection, false, &cache.options) {
-            Err(e) => assert!(
-                e.to_string()
-                    .contains("Delta() requires a numeric value collected from the device"),
-                "{e}"
-            ),
+        for check_format in [false, true] {
+            let cache = TestCache::new(&format!("computed-{check_format}"));
+            match run(&collection, check_format, &cache.options) {
+                Err(e) => assert_eq!(
+                    e.to_string(),
+                    "Aggregation \"bad\", field \"value\": Delta() requires a value declared in the collect section: {metrics.delta} is not one"
+                ),
+                Ok(result) => panic!("expected an error, got {:?}", result),
+            }
+            assert!(!cache.options.path.exists());
+        }
+    }
+
+    #[test]
+    fn a_misspelled_counter_is_an_invalid_collection_on_every_execution() {
+        // the only counter of the collection: nothing would ever be collected
+        // for it, and every execution would report a first execution
+        let collection = COUNTER_COLLECTION
+            .replace(r#""Delta({cpu})""#, r#""Delta({cpus})""#)
+            .replace(r#""Rate({cpu})""#, r#""{cpu}""#);
+        let cache = TestCache::new("misspelled");
+        for _ in 0..2 {
+            match run(&collection, false, &cache.options) {
+                Err(e) => assert_eq!(
+                    e.to_string(),
+                    "Metric \"delta\", field \"value\": Delta() requires a value declared in the collect section: {cpus} is not one"
+                ),
+                Ok(result) => panic!("expected an error, got {:?}", result),
+            }
+        }
+        assert!(!cache.options.path.exists());
+    }
+
+    #[test]
+    fn a_counter_on_a_labelled_walk_names_the_label() {
+        let collection = |arg: &str| {
+            format!(
+                r#"{{
+                "format_version": 0,
+                "collect": {{ "snmp": [
+                    {{ "name": "cpu", "oid": "1.3.6.1.2.1.25.3.3.1", "query": "Walk",
+                       "labels": {{ "2": "load" }} }}
+                ] }},
+                "compute": {{ "metrics": [ {{ "name": "delta", "value": "Delta({{{arg}}})" }} ] }}
+            }}"#
+            )
+        };
+        let cache = TestCache::new("labelled");
+        assert!(run(&collection("cpu.load"), true, &cache.options).is_ok());
+        match run(&collection("cpu"), true, &cache.options) {
+            Err(e) => assert!(e.to_string().ends_with("{cpu} is not one"), "{e}"),
             Ok(result) => panic!("expected an error, got {:?}", result),
         }
     }
