@@ -603,15 +603,16 @@ impl SnmpResult {
         mut key_for: impl FnMut(usize, &str) -> Vec<(String, String)>,
     ) -> Result<bool> {
         let mut completed = false;
-        // the names received have no leading dot, unlike the OIDs a collection may declare
-        let oid = oid.strip_prefix('.').unwrap_or(oid);
+        // compared segment by segment: as strings, `...2.2.1.1` would take in
+        // `...2.2.1.10.1`, a value of another column
+        let subtree = if walk { oid_to_vec(oid)? } else { Vec::new() };
 
         if let Pdus::Response(resp) = &decoded {
             for (idx, var) in resp.0.variable_bindings.iter().enumerate() {
                 let name = var.name.to_string();
                 self.last_oid = oid_to_vec(&name)?;
 
-                if walk && (!name.starts_with(oid) || var.value.eq(&EndOfMibView)) {
+                if walk && (!self.last_oid.starts_with(&subtree) || var.value.eq(&EndOfMibView)) {
                     completed = true;
                     break;
                 }
@@ -1081,6 +1082,40 @@ mod tests {
             ExprResult::Vector(v) => assert_eq!(v.len(), CPU_TABLE_LEN as usize),
             other => panic!("expected a numeric vector, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn snmp_bulk_walk_with_labels_accepts_an_oid_with_a_leading_dot() {
+        let labels = HashMap::from([("2".to_string(), "core".to_string())]);
+        let walk =
+            |oid: &str| snmp_bulk_walk_with_labels(&mut session(), oid, "cpu", &labels).unwrap();
+        let with_dot = walk(&format!(".{CPU_TABLE_OID}"));
+        assert_eq!(
+            with_dot.items.get("cpu.core").unwrap().values().len(),
+            CPU_TABLE_LEN as usize
+        );
+        assert_eq!(with_dot.items, walk(CPU_TABLE_OID).items);
+    }
+
+    #[test]
+    fn walk_stops_at_a_sibling_column_sharing_the_same_digits() {
+        // ifIndex (...2.2.1.1) is followed by ifDescr... then ifInOctets
+        // (...2.2.1.10), whose OID starts with the same characters
+        let mut result = SnmpResult::new(HashMap::new());
+        let decoded = response_message(vec![
+            ("1.3.6.1.2.1.2.2.1.1.1", 1),
+            ("1.3.6.1.2.1.2.2.1.10.1", 1904),
+        ]);
+
+        let completed = result
+            .build_response(decoded.data, ".1.3.6.1.2.1.2.2.1.1", "ifIndex", true)
+            .unwrap();
+
+        assert!(completed);
+        assert_eq!(
+            result.items.get("ifIndex").unwrap(),
+            &ExprResult::Vector(vec![1.0])
+        );
     }
 
     #[test]
