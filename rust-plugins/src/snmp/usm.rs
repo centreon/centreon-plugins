@@ -271,7 +271,9 @@ impl<P: fmt::Debug> fmt::Debug for Secret<P> {
 /// The values of the SNMPv3 options, as given on the command line.
 ///
 /// They are only validated, by [`UsmUser::from_options`], when the SNMP version is 3: with
-/// another version they are ignored, even when they are invalid.
+/// another version they are ignored, even when they are invalid. An empty value counts as an
+/// option not given: a command built from Centreon macros passes every option, empty when its
+/// macro is not set.
 #[derive(Default)]
 pub struct UsmOptions {
     pub username: Option<String>,
@@ -334,6 +336,11 @@ fn parse_engine_id(option: &str, value: &str) -> Result<Vec<u8>> {
         .ok_or_else(invalid)
 }
 
+/// The value of an option, `None` when it is missing or empty.
+fn given(option: &Option<String>) -> Option<&String> {
+    option.as_ref().filter(|value| !value.is_empty())
+}
+
 /// Pairs a protocol with its passphrase: both are required, and the passphrase must be long
 /// enough.
 fn secret<P>(
@@ -378,27 +385,24 @@ impl UsmUser {
     /// passphrase is given without the other, a passphrase is shorter than 8 characters, privacy
     /// is requested without authentication, or an engine ID is not hexadecimal.
     pub fn from_options(options: &UsmOptions) -> Result<UsmUser> {
-        let name = match options.username.as_deref() {
-            Some(name) if !name.is_empty() => name.to_string(),
-            _ => {
-                return Err(UsmUsage {
-                    message: "SNMP version 3 requires a security name: use --snmpv3-username"
-                        .to_string(),
-                });
-            }
+        let Some(name) = given(&options.username).cloned() else {
+            return Err(UsmUsage {
+                message: "SNMP version 3 requires a security name: use --snmpv3-username"
+                    .to_string(),
+            });
         };
         let auth = secret(
             "snmpv3-auth-protocol",
-            options.auth_protocol.as_ref(),
+            given(&options.auth_protocol),
             "snmpv3-auth-passphrase",
-            options.auth_passphrase.as_ref(),
+            given(&options.auth_passphrase),
             AuthProtocol::parse,
         )?;
         let privacy = secret(
             "snmpv3-priv-protocol",
-            options.priv_protocol.as_ref(),
+            given(&options.priv_protocol),
             "snmpv3-priv-passphrase",
-            options.priv_passphrase.as_ref(),
+            given(&options.priv_passphrase),
             PrivProtocol::parse,
         )?;
         if privacy.is_some() && auth.is_none() {
@@ -407,14 +411,10 @@ impl UsmUser {
                     .to_string(),
             });
         }
-        let context_engine_id = options
-            .context_engine_id
-            .as_deref()
+        let context_engine_id = given(&options.context_engine_id)
             .map(|id| parse_engine_id("snmpv3-context-engine-id", id))
             .transpose()?;
-        let security_engine_id = options
-            .security_engine_id
-            .as_deref()
+        let security_engine_id = given(&options.security_engine_id)
             .map(|id| parse_engine_id("snmpv3-security-engine-id", id))
             .transpose()?;
         Ok(UsmUser {
@@ -1301,6 +1301,39 @@ mod tests {
             UsmUser::from_options(&good_id).unwrap().context_engine_id,
             Some(vec![0x80, 0x00, 0x1f, 0x88])
         );
+    }
+
+    #[test]
+    fn empty_options_count_as_not_given() {
+        let empty = || Some(String::new());
+        let unset = |username: &str| UsmOptions {
+            username: Some(username.to_string()),
+            auth_protocol: empty(),
+            auth_passphrase: empty(),
+            priv_protocol: empty(),
+            priv_passphrase: empty(),
+            context_name: empty(),
+            context_engine_id: empty(),
+            security_engine_id: empty(),
+        };
+
+        let no_auth = UsmUser::from_options(&unset("u")).unwrap();
+        assert_eq!(no_auth.level(), SecurityLevel::NoAuthNoPriv);
+        assert_eq!(no_auth.context_engine_id, None);
+        assert_eq!(no_auth.security_engine_id, None);
+
+        let mut auth_only = unset("u");
+        auth_only.auth_protocol = Some("SHA".to_string());
+        auth_only.auth_passphrase = Some("maplesyrup".to_string());
+        let auth_only = UsmUser::from_options(&auth_only).unwrap();
+        assert_eq!(auth_only.level(), SecurityLevel::AuthNoPriv);
+
+        let message =
+            |options: UsmOptions| UsmUser::from_options(&options).unwrap_err().to_string();
+        assert!(message(unset("")).contains("--snmpv3-username"));
+        let mut no_passphrase = unset("u");
+        no_passphrase.auth_protocol = Some("SHA".to_string());
+        assert!(message(no_passphrase).contains("requires --snmpv3-auth-passphrase"));
     }
 
     #[test]

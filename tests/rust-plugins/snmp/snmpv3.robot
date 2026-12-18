@@ -176,6 +176,7 @@ snmpv3-options ${tc}
     # 2: engine ID known in advance, no discovery
     # 4, 5: the SNMPv3 options are ignored when the version is not 3, even invalid ones (5)
     # 6: conversely, the community is ignored with SNMPv3
+    # 7, 8: empty options count as not given, as in a command built from unset macros
     Examples:
     ...    tc
     ...    options
@@ -192,6 +193,10 @@ snmpv3-options ${tc}
     ...    --snmp-version=2c --snmp-community=${V3_CONTEXT} --snmpv3-auth-protocol=FOO --snmpv3-auth-passphrase=short --snmpv3-priv-protocol=3DES --snmpv3-priv-passphrase=short --snmpv3-security-engine-id=nothex --snmpv3-context-engine-id=nothex --snmpv3-context-name=does/not/exist
     ...    6
     ...    --snmp-version=3 --snmp-community=bad-community --snmpv3-username=authpriv-sha-aes --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase=${V3_PRIV_KEY} --snmpv3-context-name=${V3_CONTEXT}
+    ...    7
+    ...    --snmp-version=3 --snmp-community='' --snmpv3-username=noauthnopriv --snmpv3-auth-protocol='' --snmpv3-auth-passphrase='' --snmpv3-priv-protocol='' --snmpv3-priv-passphrase='' --snmpv3-security-engine-id='' --snmpv3-context-engine-id='' --snmpv3-context-name=${V3_CONTEXT}
+    ...    8
+    ...    --snmp-version=3 --snmpv3-username=authnopriv-sha --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase=${V3_AUTH_KEY} --snmpv3-priv-protocol='' --snmpv3-priv-passphrase='' --snmpv3-context-name=${V3_CONTEXT}
 
 snmpv3-agent-errors ${tc}
     [Tags]    centreon-plugin-rust-snmp    snmpv3    errors
@@ -264,6 +269,7 @@ snmpv3-usage-errors ${tc}
     # 7: privacy requires authentication
     # 8, 9: a protocol without its passphrase
     # 10: unsupported SNMP version (overrides --snmp-version=3)
+    # 11, 12: an empty value is a missing option
     Examples:
     ...    tc
     ...    options
@@ -299,6 +305,12 @@ snmpv3-usage-errors ${tc}
     ...    10
     ...    --snmp-version=4 --snmp-community=${V3_CONTEXT}
     ...    ^UNKNOWN: .*version
+    ...    11
+    ...    --snmpv3-username='' --snmpv3-context-name=${V3_CONTEXT}
+    ...    ^UNKNOWN: .*(username|security name)
+    ...    12
+    ...    --snmpv3-username=authnopriv-sha --snmpv3-auth-protocol=SHA --snmpv3-auth-passphrase='' --snmpv3-context-name=${V3_CONTEXT}
+    ...    ^UNKNOWN: .*passphrase
 
 
 *** Keywords ***
