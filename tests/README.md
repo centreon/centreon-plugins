@@ -31,6 +31,20 @@ sudo snmpsim-command-responder --logging-method=null --agent-udpv4-endpoint=127.
 # to test it :  snmpwalk -v2c -c hardware/server/lenovo/xcc/snmp/system-health-ok 127.0.0.1:2024
 ```
 
+The SNMPv3 tests (`tests/rust-plugins/snmp/snmpv3.robot`) also need a fixed engine ID and the USM users
+declared in `tests/resources/snmp/snmpsim-v3-users.args`. `--v3-engine-id` must be the first engine option:
+
+```bash
+sudo snmpsim-command-responder --v3-engine-id=80001f88804345454e5452454f4e --logging-method=null --agent-udpv4-endpoint=127.0.0.1:2024 --process-user=snmp --process-group=snmp --data-dir='./tests' --args-from-file=tests/resources/snmp/snmpsim-v3-users.args &
+# to test it :  snmpget -v3 -l authPriv -u authpriv-sha-aes -a SHA -A centreon-auth-key -x AES -X centreon-priv-key -n os/linux/snmp/linux 127.0.0.1:2024 .1.3.6.1.2.1.25.1.1.0
+```
+
+SNMPv3 privacy needs the `cryptography` Python package next to snmpsim (`pip install cryptography`):
+without it, every authPriv request fails with a decryption error. The args file is split on whitespace
+and cannot hold comments. With SNMPv3, snmpsim selects the data file from the context name
+(`--contextname` option of the Perl plugins, `--snmpv3-context-name` of the Rust one) instead of the
+community.
+
 test should be run with the "robot" binary, indicating the path to the test file to run. 
 robot consider every file with .robot extension and try to execute every test case in it. 
 

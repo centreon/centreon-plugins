@@ -21,8 +21,8 @@ dnf clean all
 # Install Robotframework
 dnf install -y python3.13 python3.13-pip
 pip3.13 install robotframework robotframework-examples
-# Install snmpsim
-pip3.13 install snmpsim pysmi cryptography
+# Install snmpsim (SNMPv3 privacy needs cryptography 47+)
+pip3.13 install snmpsim pysmi 'cryptography>=47'
 
 dnf install -y nodejs24
 curl -fsSL https://get.pnpm.io/install.sh | env PNPM_VERSION=${PNPM_VERSION} bash -

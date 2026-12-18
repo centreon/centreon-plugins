@@ -1,0 +1,44 @@
+--v3-user=noauthnopriv
+--v3-user=authnopriv-md5 --v3-auth-proto=MD5 --v3-auth-key=centreon-auth-key
+--v3-user=authnopriv-sha --v3-auth-proto=SHA --v3-auth-key=centreon-auth-key
+--v3-user=authnopriv-sha224 --v3-auth-proto=SHA224 --v3-auth-key=centreon-auth-key
+--v3-user=authnopriv-sha256 --v3-auth-proto=SHA256 --v3-auth-key=centreon-auth-key
+--v3-user=authnopriv-sha384 --v3-auth-proto=SHA384 --v3-auth-key=centreon-auth-key
+--v3-user=authnopriv-sha512 --v3-auth-proto=SHA512 --v3-auth-key=centreon-auth-key
+--v3-user=authpriv-md5-des --v3-auth-proto=MD5 --v3-auth-key=centreon-auth-key --v3-priv-proto=DES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-md5-aes --v3-auth-proto=MD5 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-md5-aes192 --v3-auth-proto=MD5 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-md5-aes192c --v3-auth-proto=MD5 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-md5-aes256 --v3-auth-proto=MD5 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-md5-aes256c --v3-auth-proto=MD5 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha-des --v3-auth-proto=SHA --v3-auth-key=centreon-auth-key --v3-priv-proto=DES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha-aes --v3-auth-proto=SHA --v3-auth-key=centreon-auth-key --v3-priv-proto=AES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha-aes192 --v3-auth-proto=SHA --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha-aes192c --v3-auth-proto=SHA --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha-aes256 --v3-auth-proto=SHA --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha-aes256c --v3-auth-proto=SHA --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha224-des --v3-auth-proto=SHA224 --v3-auth-key=centreon-auth-key --v3-priv-proto=DES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha224-aes --v3-auth-proto=SHA224 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha224-aes192 --v3-auth-proto=SHA224 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha224-aes192c --v3-auth-proto=SHA224 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha224-aes256 --v3-auth-proto=SHA224 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha224-aes256c --v3-auth-proto=SHA224 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha256-des --v3-auth-proto=SHA256 --v3-auth-key=centreon-auth-key --v3-priv-proto=DES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha256-aes --v3-auth-proto=SHA256 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha256-aes192 --v3-auth-proto=SHA256 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha256-aes192c --v3-auth-proto=SHA256 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha256-aes256 --v3-auth-proto=SHA256 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha256-aes256c --v3-auth-proto=SHA256 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha384-des --v3-auth-proto=SHA384 --v3-auth-key=centreon-auth-key --v3-priv-proto=DES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha384-aes --v3-auth-proto=SHA384 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha384-aes192 --v3-auth-proto=SHA384 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha384-aes192c --v3-auth-proto=SHA384 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha384-aes256 --v3-auth-proto=SHA384 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha384-aes256c --v3-auth-proto=SHA384 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha512-des --v3-auth-proto=SHA512 --v3-auth-key=centreon-auth-key --v3-priv-proto=DES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha512-aes --v3-auth-proto=SHA512 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha512-aes192 --v3-auth-proto=SHA512 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha512-aes192c --v3-auth-proto=SHA512 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES192 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha512-aes256 --v3-auth-proto=SHA512 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256BLMT --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-sha512-aes256c --v3-auth-proto=SHA512 --v3-auth-key=centreon-auth-key --v3-priv-proto=AES256 --v3-priv-key=centreon-priv-key
+--v3-user=authpriv-special-chars --v3-auth-proto=SHA256 --v3-auth-key=Ce#tre@n!Auth$Key --v3-priv-proto=AES --v3-priv-key=Ce#tre@n!Priv$Key

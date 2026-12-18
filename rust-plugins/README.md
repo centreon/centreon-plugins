@@ -60,6 +60,41 @@ shipped by dedicated packages (for example `centreon-plugin-applications-protoco
     --json /usr/lib/centreon/plugins/rs-collections/applications-protocol-snmp/uptime.json
 ```
 
+With SNMPv3, the options specific to this version all start with `--snmpv3-`:
+
+```bash
+/usr/lib/centreon/plugins/centreon-plugin-rust-snmp -H 10.0.0.1 --snmp-version=3 \
+    --snmpv3-username=my-user --snmpv3-auth-protocol=SHA256 --snmpv3-auth-passphrase='my-auth-passphrase' \
+    --snmpv3-priv-protocol=AES --snmpv3-priv-passphrase='my-priv-passphrase' \
+    --json /usr/lib/centreon/plugins/rs-collections/applications-protocol-snmp/uptime.json
+```
+
+- `--snmpv3-auth-protocol`: `MD5`, `SHA`, `SHA224`, `SHA256`, `SHA384` or `SHA512`;
+- `--snmpv3-priv-protocol`: `DES`, `AES`, `AES192`, `AES192C`, `AES256` or `AES256C`. `AES192` and
+  `AES256` extend the key with the Blumenthal method (net-snmp `AES-192`/`AES-256`), `AES192C`
+  and `AES256C` with the Reeder method (net-snmp `AES-192-C`/`AES-256-C`, Cisco). Both give the
+  same key with a long enough authentication digest (SHA256 and above);
+- `--snmpv3-context-name`: the context of the data to read, for an agent that holds several of
+  them (e.g. one per VLAN); empty by default, the default context of the agent;
+- `--snmpv3-security-engine-id`: the engine ID of the agent (its `snmpEngineID.0` object), in
+  hexadecimal. It identifies the agent, and the authentication and privacy keys are derived from
+  it and the passphrases. By default the plugin discovers it with a first, unauthenticated
+  request: giving it saves that request;
+- `--snmpv3-context-engine-id`: the engine ID of the SNMP entity that holds the data to read, in
+  hexadecimal. It defaults to the engine ID of the agent, right for a device queried directly,
+  and is only needed through an SNMP proxy, which forwards the request to that entity.
+
+The SNMPv3 options are ignored when the SNMP version is not 3, and `--snmp-community` is ignored
+with SNMPv3.
+
+`Get` queries are sent together in one Get request, on the exact OIDs: an OID that the agent
+does not hold is never given the value of the next object of the MIB, the plugin exits UNKNOWN
+naming the query.
+
+With SNMP v1 (`--snmp-version=1`), walks use GetNext requests instead of GetBulk ones, so they
+need one round trip per value. SNMP v1 cannot carry 64-bit counters: the agent does not hold
+them for a `Get` query, and a walk skips them.
+
 Useful options when writing or debugging a collection:
 
 - `--check-format`: check the validity of the JSON file and exit, with the monitoring exit
