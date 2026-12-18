@@ -1,6 +1,6 @@
 {
     "pkg_name": "centreon-plugin-Applications-Biztalk",
-    "pkg_summary": "Centreon Plugin",
+    "pkg_summary": "Centreon Plugin to monitor Microsoft BizTalk Server using the SQL database",
     "plugin_name": "centreon_biztalk.pl",
     "files": [
         "centreon/plugins/script_sql.pm",

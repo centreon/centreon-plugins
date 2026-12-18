@@ -140,6 +140,7 @@ hashicorpvault
 HPE
 HTTPR
 Huawei
+HWg
 ICMP
 ifAlias
 ifDesc
@@ -295,6 +296,16 @@ out-fc-wait
 out-mcast
 out-ucast
 overprovisioning
+P8000
+P8510
+P8511
+P8541
+P8552
+P8610
+P8611
+p8631
+P8641
+P8652
 packetloss
 Palo
 partiallyActive
