@@ -27,6 +27,7 @@
 //! # Usage
 //! ```text
 //! plugin -H <host> -p <port> -j <config.json> [--warning-<suffix> <value>] [--critical-<suffix> <value>]
+//!        [--cache-dir <dir>] [--cache-suffix <text>]
 //! ```
 
 extern crate env_logger;
@@ -41,19 +42,25 @@ extern crate serde;
 extern crate serde_json;
 extern crate snafu;
 
+mod cache;
 mod compute;
 mod generic;
 mod output;
 mod overrides;
 mod snmp;
 
+use cache::CacheOptions;
 use env_logger::Env;
 use generic::{Command, FORMAT_VERSION, Status, error::*, schema_url};
 use lexopt::Arg;
 use log::trace;
 use overrides::Override;
 use serde_json::Value;
-use std::fs;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 /// Deserializes a collection document into a [`Command`].
 ///
@@ -116,6 +123,15 @@ fn push_override(overrides: &mut Vec<Override>, o: Result<Option<Override>, Erro
     }
 }
 
+/// Returns the absolute path of the collection file, so that the cache of a
+/// collection does not depend on the directory the plugin is run from.
+fn collection_path(file: &str) -> String {
+    fs::canonicalize(file)
+        .unwrap_or_else(|_| Path::new(file).to_path_buf())
+        .display()
+        .to_string()
+}
+
 fn main() -> Result<(), Error> {
     match std::panic::catch_unwind(snmp_plugin) {
         std::result::Result::Ok(plugin_result) => plugin_result,
@@ -154,6 +170,8 @@ fn snmp_plugin() -> Result<(), Error> {
     let mut check_format = false;
     let mut check_response = false;
     let mut list_counters = false;
+    let mut cache_dir = PathBuf::from(cache::DEFAULT_DIR);
+    let mut cache_suffix = String::new();
     let mut json_file: Option<String> = None;
     // applied in the order of the command line, so the last one wins
     let mut overrides: Vec<Override> = Vec::new();
@@ -206,6 +224,23 @@ fn snmp_plugin() -> Result<(), Error> {
                         });
                         trace!("no_data_status: {:?}", no_data_status);
                     }
+                    Long("cache-dir") => {
+                        cache_dir = PathBuf::from(parser.value()?);
+                        trace!("cache_dir: {:?}", cache_dir);
+                    }
+                    Long("cache-suffix") => {
+                        cache_suffix = parser.value()?.into_string()?;
+                        if !cache::is_valid_suffix(&cache_suffix) {
+                            println!(
+                                "UNKNOWN: {}",
+                                Error::InvalidCacheSuffix {
+                                    value: cache_suffix
+                                }
+                            );
+                            std::process::exit(3);
+                        }
+                        trace!("cache_suffix: {}", cache_suffix);
+                    }
                     Short('h') | Long("help") => {
                         let prog = std::env::args()
                             .next()
@@ -231,6 +266,13 @@ fn snmp_plugin() -> Result<(), Error> {
                         );
                         println!(
                             "  --no-data-status <STATUS>        Status when the filters keep no data: OK, WARNING, CRITICAL or UNKNOWN (default: UNKNOWN)"
+                        );
+                        println!(
+                            "  --cache-dir <DIR>                Directory of the cache files used by Delta() and Rate(), the equivalent of the Perl plugins' statefiles (default: {})",
+                            cache::DEFAULT_DIR
+                        );
+                        println!(
+                            "  --cache-suffix <TEXT>            Text added to the cache file name, to keep apart services that would otherwise share it (letters, digits, '.', '-', '_')"
                         );
                         println!(
                             "  --warning-<SUFFIX> <VALUE>       Warning threshold of the metric with this threshold suffix"
@@ -438,6 +480,21 @@ fn snmp_plugin() -> Result<(), Error> {
     }
 
     let url = format!("{}:{}", hostname, port);
+    let cache = CacheOptions {
+        path: cache::cache_path(
+            &cache_dir,
+            &hostname,
+            port,
+            &format!("{}\n{}", collection_path(&file), cmd.collect_key()),
+            &filter_in,
+            &filter_out,
+            &cache_suffix,
+        ),
+        // a clock before 1970 only makes the first delta use 1 second
+        now: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs()),
+    };
 
     // an overridden expression is checked as --check-format checks the collection,
     // so that an unknown macro is reported instead of being computed as 0
@@ -452,6 +509,7 @@ fn snmp_plugin() -> Result<(), Error> {
             true,
             false,
             no_data_status,
+            &cache,
         )
     {
         println!(
@@ -471,6 +529,7 @@ fn snmp_plugin() -> Result<(), Error> {
             check_format,
             check_response,
             no_data_status,
+            &cache,
         )
         .unwrap_or_else(|e| {
             if check_format {
