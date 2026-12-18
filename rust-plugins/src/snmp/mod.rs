@@ -629,13 +629,17 @@ impl SnmpResult {
         Ok(completed)
     }
 
-    /// Parses an SNMP response and organizes values by label: the last segment
-    /// of each OID is the row index, the segments before it end with the column
-    /// given as label key, and matching values are stored under
+    /// Parses an SNMP response and organizes values by label: each label key is
+    /// the OID of a column relative to the walked `oid`, the segments that
+    /// follow it are the row index, and matching values are stored under
     /// `{snmp_name}.{label}`.
     ///
+    /// The index is all that follows the column, not only the last segment: the
+    /// index of some tables has several segments (an IP address and a port in
+    /// tcpConnTable), and their rows must not be mixed up.
+    ///
     /// # Errors
-    /// Returns an error when a label key is not a numeric OID suffix.
+    /// Returns an error when `oid` or a label key is not a numeric OID.
     fn build_response_with_labels(
         &mut self,
         decoded: Pdus,
@@ -646,6 +650,7 @@ impl SnmpResult {
     ) -> Result<bool> {
         // compared segment by segment: as a string, the column "2" would also
         // match the columns 12 or 22
+        let base = oid_to_vec(oid)?;
         let columns = labels
             .iter()
             .map(|(column, label)| Ok((oid_to_vec(column)?, format!("{}.{}", snmp_name, label))))
@@ -654,13 +659,15 @@ impl SnmpResult {
             let Ok(segments) = oid_to_vec(name) else {
                 return Vec::new();
             };
-            let Some((index, prefix)) = segments.split_last() else {
+            let Some(relative) = segments.strip_prefix(base.as_slice()) else {
                 return Vec::new();
             };
             columns
                 .iter()
-                .filter(|(column, _)| prefix.ends_with(column))
-                .map(|(_, key)| (key.clone(), index.to_string()))
+                .filter_map(|(column, key)| {
+                    let index = relative.strip_prefix(column.as_slice())?;
+                    (!index.is_empty()).then(|| (key.clone(), join_oid(index)))
+                })
                 .collect()
         })
     }
@@ -783,6 +790,15 @@ fn v3_exchange(target: &str, payload: &[u8]) -> Result<Vec<u8>> {
     }
 }
 
+/// Writes OID segments with dots, as an instance index (`10.0.0.1.22`).
+fn join_oid(segments: &[u32]) -> String {
+    segments
+        .iter()
+        .map(u32::to_string)
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
 /// Create an udp socket and send a snmp request on it, returning the response.
 /// This function is blocking.
 ///
@@ -840,6 +856,9 @@ mod tests {
     /// would: by returning the next OID in the tree, which lies outside this
     /// subtree.
     const CPU_TABLE_OID: &str = "1.3.6.1.2.1.25.3.3.1.2";
+    /// The table entry holding `CPU_TABLE_OID` as its column 2, walked by the
+    /// labelled walks.
+    const CPU_ENTRY_OID: &str = "1.3.6.1.2.1.25.3.3.1";
     const CPU_TABLE_LEN: i64 = 12;
     const CPU_TABLE_NEXT_OID: &str = "1.3.6.1.2.1.25.3.3.2.1";
 
@@ -847,6 +866,9 @@ mod tests {
     /// out-of-subtree OID, exercising the other walk-termination path.
     const SHORT_TABLE_OID: &str = "1.3.6.1.4.1.99999.1";
     const SHORT_TABLE_LEN: i64 = 2;
+    /// The entry holding `SHORT_TABLE_OID` as its column 1, walked by the
+    /// labelled walks.
+    const SHORT_ENTRY_OID: &str = "1.3.6.1.4.1.99999";
 
     /// Sentinel OID whose requests simulate a transport failure.
     const TRANSPORT_ERROR_OID: &str = "1.2.3.4";
@@ -914,13 +936,13 @@ mod tests {
         };
 
         let (table_prefix, table_len, out_of_subtree): (&str, i64, Option<(&str, i64)>) =
-            if requested_str.starts_with(CPU_TABLE_OID) {
+            if requested_str.starts_with(CPU_ENTRY_OID) {
                 (
                     CPU_TABLE_OID,
                     CPU_TABLE_LEN,
                     Some((CPU_TABLE_NEXT_OID, 999)),
                 )
-            } else if requested_str.starts_with(SHORT_TABLE_OID) {
+            } else if requested_str.starts_with(SHORT_ENTRY_OID) {
                 (SHORT_TABLE_OID, SHORT_TABLE_LEN, None)
             } else {
                 (requested_str.as_str(), 0, None)
@@ -969,7 +991,7 @@ mod tests {
         let mut labels = HashMap::new();
         labels.insert("1".to_string(), "val".to_string());
         let result =
-            snmp_bulk_walk_with_labels(&mut session_v1(), SHORT_TABLE_OID, "short", &labels)
+            snmp_bulk_walk_with_labels(&mut session_v1(), SHORT_ENTRY_OID, "short", &labels)
                 .unwrap();
         assert_eq!(
             result.items.get("short.val").unwrap(),
@@ -1104,12 +1126,12 @@ mod tests {
         let labels = HashMap::from([("2".to_string(), "core".to_string())]);
         let walk =
             |oid: &str| snmp_bulk_walk_with_labels(&mut session(), oid, "cpu", &labels).unwrap();
-        let with_dot = walk(&format!(".{CPU_TABLE_OID}"));
+        let with_dot = walk(&format!(".{CPU_ENTRY_OID}"));
         assert_eq!(
             with_dot.items.get("cpu.core").unwrap().values().len(),
             CPU_TABLE_LEN as usize
         );
-        assert_eq!(with_dot.items, walk(CPU_TABLE_OID).items);
+        assert_eq!(with_dot.items, walk(CPU_ENTRY_OID).items);
     }
 
     #[test]
@@ -1214,10 +1236,11 @@ mod tests {
     fn test_snmp_bulk_walk_with_labels() {
         // collects every row across multiple bulk pages, grouped by label
         let mut labels = HashMap::new();
-        // label contain the oid last number as key and the name of the property as value.
+        // the key is the column relative to the walked entry, the value the
+        // name of the property
         labels.insert("2".to_string(), "core".to_string());
         let result =
-            snmp_bulk_walk_with_labels(&mut session(), CPU_TABLE_OID, "cpu", &labels).unwrap();
+            snmp_bulk_walk_with_labels(&mut session(), CPU_ENTRY_OID, "cpu", &labels).unwrap();
         match result.items.get("cpu.core").unwrap() {
             ExprResult::Vector(v) => assert_eq!(
                 v,
@@ -1232,7 +1255,7 @@ mod tests {
         let mut labels = HashMap::new();
         labels.insert("1".to_string(), "val".to_string());
         let result =
-            snmp_bulk_walk_with_labels(&mut session(), SHORT_TABLE_OID, "short", &labels).unwrap();
+            snmp_bulk_walk_with_labels(&mut session(), SHORT_ENTRY_OID, "short", &labels).unwrap();
 
         match result.items.get("short.val").unwrap() {
             ExprResult::Vector(v) => assert_eq!(v, &vec![10.0, 20.0]),
@@ -1565,6 +1588,44 @@ mod tests {
         assert_eq!(
             result.items.get("storage.other").unwrap(),
             &ExprResult::Vector(vec![99.0])
+        );
+    }
+
+    #[test]
+    fn build_response_with_labels_keeps_every_segment_of_the_row_index() {
+        let mut result = SnmpResult::new(HashMap::new());
+        // tcpConnEntry: column 1 (state), indexed by local address and port,
+        // remote address and port. Both rows end with the same segment, and
+        // the column 2 row ends with 1, the number of the other column.
+        let decoded = response_message(vec![
+            ("1.3.6.1.2.1.6.13.1.1.10.0.0.1.22.10.0.0.9.5000", 5),
+            ("1.3.6.1.2.1.6.13.1.1.10.0.0.2.22.10.0.0.9.5000", 2),
+            ("1.3.6.1.2.1.6.13.1.2.10.0.0.1.22.10.0.0.9.1", 7),
+        ]);
+        let labels = HashMap::from([
+            ("1".to_string(), "state".to_string()),
+            (".2".to_string(), "local".to_string()),
+        ]);
+
+        result
+            .build_response_with_labels(decoded.data, ".1.3.6.1.2.1.6.13.1", "tcp", &labels, false)
+            .unwrap();
+
+        assert_eq!(
+            result.items.get("tcp.state").unwrap(),
+            &ExprResult::Vector(vec![5.0, 2.0])
+        );
+        assert_eq!(
+            result.items.get("tcp.local").unwrap(),
+            &ExprResult::Vector(vec![7.0])
+        );
+        let indexes: Vec<&str> = result.samples["tcp.state"]
+            .iter()
+            .map(|sample| sample.index.as_str())
+            .collect();
+        assert_eq!(
+            indexes,
+            ["10.0.0.1.22.10.0.0.9.5000", "10.0.0.2.22.10.0.0.9.5000"]
         );
     }
 
