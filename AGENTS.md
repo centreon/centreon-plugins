@@ -4,7 +4,9 @@ Entry point for coding agents and developers working on this repository: what it
 
 ## Project
 
-centreon-plugins holds the Centreon monitoring plugins: Perl scripts compatible with the Nagios plugin format (exit code `0` OK, `1` WARNING, `2` CRITICAL, `3` UNKNOWN, a short message, an optional long output, performance data). A plugin queries the monitored system (SNMP, HTTP API, CLI, SQL, WSMAN...) and exposes modes, one check each. Each plugin is packaged on its own, then modelled in a Plugin Pack outside this repository. Terms: [glossary](doc/perl/glossary.md).
+centreon-plugins holds the Centreon monitoring plugins, compatible with the Nagios plugin format (exit code `0` OK, `1` WARNING, `2` CRITICAL, `3` UNKNOWN, a short message, an optional long output, performance data). A plugin queries the monitored system (SNMP, HTTP API, CLI, SQL, WSMAN...). Each plugin is packaged on its own, then modelled in a Plugin Pack outside this repository.
+
+Most plugins are Perl scripts that expose modes, one check each. The repository also holds a generic SNMP plugin in Rust and side components (VMware connector, AS400, NRPE...), listed in the [map](ARCHITECTURE.md). The documentation covers the Perl stack; the other components have no layer file or guide yet. Perl terms: [glossary](doc/perl/glossary.md).
 
 ## Priority of instructions
 
