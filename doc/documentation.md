@@ -15,7 +15,7 @@ How the repository documents itself, for whoever writes or changes a document: e
 | ADRs | [`perl/adr/`](perl/adr/index.md) | Debated structural decisions and their reason | Through the index |
 | Doc-type processes | [`adr.md`](adr.md), [`guides.md`](guides.md); a `README.md` in `perl/adr/` and `perl/guide/` | How to write and change an ADR or a guide | From the ADR index and the guide README |
 | Glossary | [`perl/glossary.md`](perl/glossary.md) | Team definitions | Linked from `AGENTS.md` and every layer file |
-| READMEs | Next to the code ([`tests/README.md`](../tests/README.md)...) | How to run, build or set up that folder | When working in the folder |
+| READMEs | Next to the code ([`tests/README.md`](../tests/README.md)...) | How to run, build or set up that folder; [`doc/README.md`](README.md) points to this file | When working in the folder |
 | Plugin help | The POD at the end of each `.pm` (`--help`) | How to use a plugin, a mode, an option | `--help` |
 | Tool configs | `.githooks/`, robocop, yamllint, gitleaks, POD spell check | Every rule a tool checks | Enforced, not read |
 

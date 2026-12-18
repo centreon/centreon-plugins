@@ -49,6 +49,7 @@ selinux/**                          @centreon/owners-pipelines
 /AGENTS.md                           @centreon/owners-connectors
 /CLAUDE.md                           @centreon/owners-connectors
 **/ARCHITECTURE.md                   @centreon/owners-connectors
+/doc/README.md                       @centreon/owners-connectors
 /doc/documentation.md                @centreon/owners-connectors
 /doc/guides.md                       @centreon/owners-connectors
 /doc/adr.md                          @centreon/owners-connectors
