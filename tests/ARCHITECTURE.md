@@ -1,13 +1,13 @@
 # tests architecture
 
-The two test families of the repository, their layout, their mocks and what the CI really runs. Read it before writing or changing a test. How to set up and launch the tests: [tests/README.md](README.md). Terms: [glossary](../doc/perl/glossary.md).
+The two test families of the repository, their layout, their mocks and what the CI really runs. Read it before writing or changing a test. Commands and when a change is done: [Verification](../AGENTS.md#verification). How to set up the test environment: [tests/README.md](README.md). Terms: [glossary](../doc/perl/glossary.md).
 
 ## Suites
 
-| Suite | Tests | Path | Command |
-|---|---|---|---|
-| Unit | Framework libraries (`centreon::plugins::*`), rarely a shared custom mode | `tests/centreon/plugins/`, or `tests/<plugin path>/*.t` | `yath -L test ./tests` |
-| Integration | Behaviour of a mode: exact output and perfdata | `tests/<same path as src>/<mode>.robot` | `robot --exclude notauto tests/<path>/` |
+| Suite | Tests | Path |
+|---|---|---|
+| Unit (`yath`) | Framework libraries (`centreon::plugins::*`), rarely a shared custom mode | `tests/centreon/plugins/`, or `tests/<plugin path>/*.t` |
+| Integration (Robot) | Behaviour of a mode: exact output and perfdata | `tests/<same path as src>/<mode>.robot` |
 
 - A new or changed mode gets a Robot test covering the nominal output, each threshold, each default status, the filters, the discovery and the error cases (authentication, empty answer).
 - A change in `src/centreon/plugins/` gets a unit test.

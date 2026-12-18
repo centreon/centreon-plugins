@@ -62,6 +62,8 @@ Sequence diagram of a full run: [doc/en/developer/sequence_diagram.mmd](../../..
 
 ## Tests
 
-| Suite | Path | Command |
-|---|---|---|
-| Unit | `tests/centreon/plugins/` | `yath -L test ./tests` |
+| Suite | Path |
+|---|---|
+| Unit (`yath`) | `tests/centreon/plugins/` |
+
+Command: [Verification](../../../AGENTS.md#verification).

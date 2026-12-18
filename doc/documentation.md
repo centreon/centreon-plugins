@@ -6,7 +6,7 @@ How the repository documents itself, for whoever writes or changes a document: e
 
 | Piece | Where | Holds | Reached |
 |---|---|---|---|
-| Entry point (agents) | [`AGENTS.md`](../AGENTS.md) | What the repository is, priority of instructions, branch and commit conventions, where docs live | Every session started at the repository root |
+| Entry point (agents) | [`AGENTS.md`](../AGENTS.md) | What the repository is, priority of instructions, how to verify a change and its commands, branch and commit conventions, where docs live | Every session started at the repository root |
 | Entry point (humans) | [`README.md`](../README.md) | What the plugins are, how to contribute, links | |
 | Map | [`ARCHITECTURE.md`](../ARCHITECTURE.md) | Zones, stack, tests, CI; the only list from a folder to its layer file | Linked from `AGENTS.md` |
 | Layer files | `ARCHITECTURE.md` in `src/centreon/plugins/`, `src/`, `tests/`, `packaging/` | The zone's structure, flow, rules, tests, reference implementations | Through the zone's routing rule and the map |
@@ -29,9 +29,10 @@ Ask in this order. The first match gives the information its home.
 2. **A structural decision the team debated between real alternatives** → an ADR. Full test: [When to write an ADR](adr.md#when-to-write-an-adr).
 3. **A fact, a consequence of the zone's architecture, or an undebated convention** → one line in the zone's `ARCHITECTURE.md`.
 4. **How a cross-cutting topic works and what goes wrong** → a guide.
-5. **How to run, build or set up a folder** → its README.
-6. **A term** → the glossary.
-7. **How to use a plugin** → its POD.
+5. **When a change is done and the commands that check it** → the [Verification](../AGENTS.md#verification) section of `AGENTS.md`.
+6. **How to run, build or set up a folder** → its README.
+7. **A term** → the glossary.
+8. **How to use a plugin** → its POD.
 
 How to operate the plugins inside Centreon is out of scope. A constraint that this use puts on the code (a renamed metric breaks graph history and Plugin Pack macros, a discovered service is targeted by one attribute) is written as a self-contained sentence, without describing the product.
 

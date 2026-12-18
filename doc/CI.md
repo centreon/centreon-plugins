@@ -22,7 +22,7 @@ A new push to a pull request cancels the run in progress on that pull request.
 `get-environment` sets the stability (below), `changes` and `get-plugins` choose the packages, then each package goes through `unit-tests`, `fatpacker`, `package` and `test-plugins`.
 
 - **Packages chosen** ([`list-plugins-to-build-and-test.py`](../.github/scripts/list-plugins-to-build-and-test.py)): on a pull request, every package whose `files` cover a changed `src/` path, every changed `packaging/` folder, and the packages of the changed `tests/` folders (tested, not rebuilt). A change under `src/centreon/plugins/` or to the package template selects every package. A push or a nightly run selects every package.
-- **Unit tests**: `yath -L test ./tests` on each distribution.
+- **Unit tests**: `yath` on `tests/`, on each distribution.
 - **Fatpack**: one standalone script per package from its `files` and the framework's default files ([packaging](../packaging/ARCHITECTURE.md#files-is-the-only-source-of-truth)).
 - **Robot tests**: [`plugins-robot-tests.yml`](../.github/workflows/plugins-robot-tests.yml) installs each package and runs its Robot tests against the installed plugin, not `src/` ([tests](../tests/ARCHITECTURE.md#what-the-ci-runs)).
 
@@ -55,7 +55,7 @@ A push to `master` promotes only when it merges a `release-*` or `hotfix-*` pull
 
 | Failed job | Where to look |
 |---|---|
-| `unit-tests` | Artifact `plugin-installation-<distrib>-...`: `lastlog.jsonl`. Run `yath -L test ./tests` locally. |
+| `unit-tests` | Artifact `plugin-installation-<distrib>-...`: `lastlog.jsonl`. Run them locally: [Verification](../AGENTS.md#verification). |
 | `fatpacker`, `package` | The job log: often a `files` entry that does not exist. |
 | `test-plugins` | Artifact `test-plugins-log-<distrib>-<arch>-<index>`: Robot reports. A package that passes from `src/` and fails here usually misses a file in `files`. |
 | Nightly run | A Jira ticket is created on the first failed attempt. |
