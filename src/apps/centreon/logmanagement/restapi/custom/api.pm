@@ -84,6 +84,8 @@ sub build_options_for_httplib {
     $self->{option_results}->{proto}    = $self->{proto};
     $self->{option_results}->{timeout}  = $self->{timeout};
 
+    $self->{http}->add_header(key => 'User-Agent', value => 'Centreon-Plugin-CLM/1.0');
+
     # Note: Authentication header is handled directly in get_log_count method
     # to avoid being overridden by Content-Type header
 }
