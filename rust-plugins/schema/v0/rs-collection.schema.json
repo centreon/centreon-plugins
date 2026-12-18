@@ -69,7 +69,7 @@
         },
         "labels": {
           "type": "object",
-          "description": "Splits a `Walk` over a table into one named macro per column. Only meaningful with `\"query\": \"Walk\"`.\n\nEach key is the column part of the OID — the walked OID minus its trailing row index — matched as a suffix, so both `\".2\"` and `\"2\"` select column 2. Each value is the label appended to the query name, giving the macro `{<name>.<label>}`.\n\nExample: walking `1.3.6.1.2.1.25.2.3.1` under the name `storage` with `{\".3\": \"description\", \".6\": \"used\"}` yields the vectors `{storage.description}` and `{storage.used}`, aligned row by row.\n\nCannot be overridden from the command line.",
+          "description": "Splits a `Walk` over a table into one named macro per column. Only meaningful with `\"query\": \"Walk\"`.\n\nEach key is the OID of a column relative to the walked OID, which is the table entry: both `\".2\"` and `\"2\"` select column 2. What follows the column in a returned OID is the row index, which may have several numbers (an IP address and a port, for example). Each value is the label appended to the query name, giving the macro `{<name>.<label>}`.\n\nExample: walking `1.3.6.1.2.1.25.2.3.1` under the name `storage` with `{\".3\": \"description\", \".6\": \"used\"}` yields the vectors `{storage.description}` and `{storage.used}`, aligned row by row.\n\nCannot be overridden from the command line.",
           "propertyNames": { "pattern": "^\\.?[0-9]+(\\.[0-9]+)*$" },
           "additionalProperties": {
             "type": "string",
