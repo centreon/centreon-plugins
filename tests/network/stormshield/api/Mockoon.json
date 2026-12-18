@@ -60,6 +60,166 @@
           "default": true,
           "crudKey": "id",
           "callbacks": []
+        },
+        {
+          "uuid": "b69544b8-62b8-4f69-ba6a-d68758137cbf",
+          "body": "<nws msg=\"AUTH_SUCCESS\" value=\"ok\" cn=\"\" email=\"\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "SNS v5 cookie (uid=sns5-user)",
+          "headers": [
+            {
+              "key": "Set-Cookie",
+              "value": "SNS_sslclient=U05TK3Y1L2Nvb2tpZQ==; Path=/api/; Secure; HttpOnly; SameSite=Strict"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "uid=c25zNS11c2Vy(&|$)",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "acea6eed-05b2-4dcf-b85a-1a937fbfd17b",
+          "body": "<nws msg=\"AUTH_SUCCESS\" value=\"ok\" cn=\"\" email=\"\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Unknown cookie (uid=nocookie-usr)",
+          "headers": [
+            {
+              "key": "Set-Cookie",
+              "value": "OTHER_sslclient=abcdefg123; Path=/api/; Secure; HttpOnly; SameSite=Strict"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "uid=bm9jb29raWUtdXNy(&|$)",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000001",
+          "body": "<nws msg=\"AUTH_SUCCESS\" value=\"ok\" cn=\"\" email=\"\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Unexpected memory format (uid=bad-mem-user)",
+          "headers": [
+            {
+              "key": "Set-Cookie",
+              "value": "NETASQ_sslclient=ABCDE12345; Path=/api/; Secure; HttpOnly; SameSite=Strict"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "uid=YmFkLW1lbS11c2Vy(&|$)",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000007",
+          "body": "<nws msg=\"AUTH_SUCCESS\" value=\"ok\" cn=\"\" email=\"\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "SNS 4.8.20 lab (uid=sns48-lab-us)",
+          "headers": [
+            {
+              "key": "Set-Cookie",
+              "value": "NETASQ_sslclient=ABCDE67890; Path=/api/; Secure; HttpOnly; SameSite=Strict"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "uid=c25zNDgtbGFiLXVz(&|$)",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000008",
+          "body": "<nws msg=\"AUTH_SUCCESS\" value=\"ok\" cn=\"\" email=\"\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Too many sessions (uid=too-many-ses)",
+          "headers": [
+            {
+              "key": "Set-Cookie",
+              "value": "NETASQ_sslclient=ABCDE00208; Path=/api/; Secure; HttpOnly; SameSite=Strict"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "body",
+              "modifier": "",
+              "value": "uid=dG9vLW1hbnktc2Vz(&|$)",
+              "invert": false,
+              "operator": "regex"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
         }
       ],
       "responseMode": null
@@ -76,7 +236,132 @@
           "body": "<?xml version=\"1.0\"?>\r\n<nws code=\"100\" msg=\"OK\" id=\"0\"><sessionid>AZEQERSFSRSTSTSTSTSTSTT</sessionid><uid>admin</uid><serial>SFAZERTY15HH18SF25754A7</serial><protocol>5</protocol><command>14</command><level>modify,mon_write,base,contentfilter,log,filter,vpn,log_read,pki,object,user,admin,network,route,maintenance,asq,pvm,vpn_read,filter_read,report,report_read,globalobject,globalfilter,guest_admin,privacy,privacy_read,tpm,console</level><sessionlevel>base,contentfilter,log,filter,vpn,log_read,pki,object,user,admin,network,route,maintenance,asq,pvm,vpn_read,filter_read,report,report_read,globalobject,globalfilter,guest_admin,privacy,privacy_read,tpm,console</sessionlevel><fwadmin>direct</fwadmin><client_address>127.0.0.1</client_address><connection_if>vlan6</connection_if><need_reboot>0</need_reboot><clientmaxtimeout>0</clientmaxtimeout><prefs><section title=\"Configuration.Grids\"><key name=\"supervisionMenuState\" value=\"bXljb29raWVmcm9tbHVjaWU\"/><key name=\"portal-left-menu-supervision\" value=\"kHsjuCQGUIcGmGgGicAT6Q\"/><key name=\"widget-alarm\" value=\"bXljb29raWVmcm9tbHVjaWU\"/><key name=\"widget-message\" value=\"bXljb29raWVmcm9tbHVjaWU\"/><key name=\"portal-left-menu\" value=\"bXljb29raWVmcm9tbHVjaWU\"/><key name=\"configurationMenuState\" value=\"bXljb29raWVmcm9tbHVjaWU\"/><key name=\"securitypolicy-filter-state\" value=\"Azertyuiopqsdfghjklmwxcvbn\"/></section><section title=\"Configuration.Miscellaneous\"><key name=\"showTelemetryPopup\" value=\"false\"/></section><section title=\"Report.Interface\"><key name=\"moduleToOpenAtStatup\" value=\"useraac\"/><key name=\"leftMenuSelectedPanel\" value=\"portal-configuration-navigation\"/></section></prefs></nws>",
           "latency": 0,
           "statusCode": 200,
-          "label": "",
+          "label": "Valid cookie",
+          "headers": [
+            {
+              "key": "Accept",
+              "value": "*/*"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "azerty123"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "X-Frame-Options",
+              "value": "deny"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "frame-ancestors"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=abcdefg123",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "SNS_sslclient=U05TK3Y1L2Nvb2tpZQ==",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=ABCDE12345",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=ABCDE67890",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000009",
+          "body": "<?xml version=\"1.0\"?>\n<nws code=\"208\" msg=\"Too many sessions opened\" id=\"0\"/>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Too many sessions opened",
+          "headers": [
+            {
+              "key": "Accept",
+              "value": "*/*"
+            },
+            {
+              "key": "Content-Type",
+              "value": "application/x-www-form-urlencoded"
+            },
+            {
+              "key": "Set-Cookie",
+              "value": "azerty123"
+            },
+            {
+              "key": "X-Content-Type-Options",
+              "value": "nosniff"
+            },
+            {
+              "key": "X-Frame-Options",
+              "value": "deny"
+            },
+            {
+              "key": "Content-Security-Policy",
+              "value": "frame-ancestors"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=ABCDE00208",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000002",
+          "body": "<?xml version=\"1.0\"?>\r\n<nws code=\"203\" />",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Invalid session (cookie not forwarded as issued)",
           "headers": [
             {
               "key": "Accept",
@@ -141,6 +426,196 @@
           "disableTemplating": false,
           "fallbackTo404": false,
           "default": true,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000003",
+          "body": "<?xml version=\"1.0\"?>\r\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Début\"><data format=\"section\"><section title=\"STAT_Result\"><key name=\"date\" value=\"2024-12-12 16:31:33\"/><key name=\"uptime\" value=\"30:17:36:13\"/><key name=\"mem\" value=\"1,0,0,0,0,0,4\"/><key name=\"stattime\" value=\"2024-11-11 22:57:11\"/><key name=\"CPUthermal\" value=\"70,70\"/><key name=\"temperature\" value=\"70\"/><key name=\"CPU\" value=\"0,0,1\"/><key name=\"CPU0\" value=\"0,0,1\"/><key name=\"CPU1\" value=\"0,0,1\"/><key name=\"usermem\" value=\"3\"/><key name=\"log\" value=\"0\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "monitor system, SNS 4.3.32 (7 mem values)",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "monitor system",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=abcdefg123",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000004",
+          "body": "<?xml version=\"1.0\"?>\r\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Début\"><data format=\"section\"><section title=\"STAT_Result\"><key name=\"date\" value=\"2026-11-30 16:13:24\"/><key name=\"uptime\" value=\"0:8:27:36\"/><key name=\"mem\" value=\"2,0,2,0,0,0,2,0\"/><key name=\"stattime\" value=\"2026-11-30 07:46:12\"/><key name=\"CPUthermal\" value=\"28,28,28,27,28,28,28,28\"/><key name=\"temperature\" value=\"28\"/><key name=\"CPU\" value=\"0,1,1\"/><key name=\"CPU0\" value=\"0,1,0\"/><key name=\"CPU1\" value=\"0,1,0\"/><key name=\"CPU2\" value=\"0,0,0\"/><key name=\"CPU3\" value=\"0,1,0\"/><key name=\"CPU4\" value=\"0,0,2\"/><key name=\"CPU5\" value=\"0,0,2\"/><key name=\"CPU6\" value=\"0,1,2\"/><key name=\"CPU7\" value=\"0,0,1\"/><key name=\"usermem\" value=\"6\"/><key name=\"log\" value=\"38\"/></section><section title=\"SMART_ada0\"><key name=\"DiskHealth\" value=\"PASSED\"/><key name=\"Reallocated_Sector_Ct\" value=\"0\"/><key name=\"Power_On_Hours\" value=\"39241\"/><key name=\"Power_Cycle_Count\" value=\"23\"/><key name=\"Power-Off_Retract_Count\" value=\"13\"/><key name=\"Temperature_Celsius\" value=\"30\"/><key name=\"Total_LBAs_Written\" value=\"732394\"/><key name=\"Total_LBAs_Read\" value=\"225803\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "monitor system, SNS 5.0.10 (8 mem values)",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "monitor system",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "SNS_sslclient=U05TK3Y1L2Nvb2tpZQ==",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000005",
+          "body": "<?xml version=\"1.0\"?>\r\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Début\"><data format=\"section\"><section title=\"STAT_Result\"><key name=\"date\" value=\"2026-11-30 16:13:24\"/><key name=\"uptime\" value=\"0:8:27:36\"/><key name=\"mem\" value=\"2,0,2\"/><key name=\"stattime\" value=\"2026-11-30 07:46:12\"/><key name=\"CPUthermal\" value=\"28,28,28,27,28,28,28,28\"/><key name=\"temperature\" value=\"28\"/><key name=\"CPU\" value=\"0,1,1\"/><key name=\"CPU0\" value=\"0,1,0\"/><key name=\"CPU1\" value=\"0,1,0\"/><key name=\"CPU2\" value=\"0,0,0\"/><key name=\"CPU3\" value=\"0,1,0\"/><key name=\"CPU4\" value=\"0,0,2\"/><key name=\"CPU5\" value=\"0,0,2\"/><key name=\"CPU6\" value=\"0,1,2\"/><key name=\"CPU7\" value=\"0,0,1\"/><key name=\"usermem\" value=\"6\"/><key name=\"log\" value=\"38\"/></section><section title=\"SMART_ada0\"><key name=\"DiskHealth\" value=\"PASSED\"/><key name=\"Reallocated_Sector_Ct\" value=\"0\"/><key name=\"Power_On_Hours\" value=\"39241\"/><key name=\"Power_Cycle_Count\" value=\"23\"/><key name=\"Power-Off_Retract_Count\" value=\"13\"/><key name=\"Temperature_Celsius\" value=\"30\"/><key name=\"Total_LBAs_Written\" value=\"732394\"/><key name=\"Total_LBAs_Read\" value=\"225803\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "monitor system, unexpected mem format",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "monitor system",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=ABCDE12345",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000010",
+          "body": "<?xml version=\"1.0\"?>\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Begin\"><data format=\"section\"><section title=\"STAT_Result\"><key name=\"date\" value=\"2026-12-15 12:37:04\"/><key name=\"uptime\" value=\"0:0:13:36\"/><key name=\"mem\" value=\"0,0,0,0,0,0,0,0\"/><key name=\"stattime\" value=\"2026-12-15 12:23:59\"/><key name=\"temperature\" value=\"NA\"/><key name=\"CPU\" value=\"0,23,0\"/><key name=\"CPU0\" value=\"0,23,0\"/><key name=\"usermem\" value=\"17\"/><key name=\"log\" value=\"0\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "monitor system, SNS 4.8.20 lab (8 mem values, temperature NA)",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "monitor system",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "Cookie",
+              "value": "NETASQ_sslclient=ABCDE67890",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000006",
+          "body": "<?xml version=\"1.0\"?>\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"101\" code=\"00a01000\" msg=\"Begin\"><data format=\"section\"><section title=\"Result\"><key name=\"Type\" value=\"Firewall\"/><key name=\"Model\" value=\"EVA1\"/><key name=\"ModelSize\" value=\"XL-VM\"/><key name=\"MachineType\" value=\"amd64\"/><key name=\"Version\" value=\"4.8.20\"/><key name=\"ASQVersion\" value=\"9.8.0\"/><key name=\"SerialNumber\" value=\"VMSNSX0ABCDE1234\"/><key name=\"MTUmax\" value=\"9198\"/><key name=\"LACP\" value=\"0\"/><key name=\"Bridge\" value=\"8\"/><key name=\"Ethernet\" value=\"2\"/><key name=\"VLAN\" value=\"0\"/><key name=\"WIFI\" value=\"0\"/><key name=\"Dialup\" value=\"0\"/><key name=\"PPTP\" value=\"0\"/><key name=\"Serial\" value=\"0\"/><key name=\"Loopback\" value=\"1\"/><key name=\"Agg\" value=\"0\"/><key name=\"Gretun\" value=\"0\"/><key name=\"Gretap\" value=\"0\"/><key name=\"Ipsec\" value=\"1\"/><key name=\"MaxIf\" value=\"392\"/><key name=\"MaxAlias\" value=\"64\"/><key name=\"MgmtIf\" value=\"0\"/><key name=\"Watchdog\" value=\"0\"/><key name=\"Led\" value=\"0\"/><key name=\"Clone\" value=\"0\"/><key name=\"HADialup\" value=\"1\"/><key name=\"Raid\" value=\"0\"/><key name=\"Antiviral\" value=\"1\"/><key name=\"HighAvail\" value=\"1\"/><key name=\"Usb\" value=\"1\"/><key name=\"SwitchPort\" value=\"0\"/><key name=\"CryptoCard\" value=\"0\"/><key name=\"TPM\" value=\"0\"/><key name=\"TpmInit\" value=\"0\"/><key name=\"TpmPCR\" value=\"N/A\"/><key name=\"NTP\" value=\"1\"/><key name=\"Report\" value=\"30\"/><key name=\"PostprocMaxSize\" value=\"49358\"/><key name=\"Amazon\" value=\"0\"/><key name=\"ProxyCache\" value=\"0\"/><key name=\"SSLVpnMaxClients\" value=\"100\"/><key name=\"UpdatePasswd\" value=\"0\"/><key name=\"AdminPasswdLastChange\" value=\"2026-12-15 11:25:45\"/><key name=\"Init\" value=\"1\"/><key name=\"STP\" value=\"1\"/><key name=\"cryptoDr\" value=\"0\"/><key name=\"FWAdmin\" value=\"0\"/><key name=\"Bypass\" value=\"0\"/><key name=\"FanMonitor\" value=\"0\"/><key name=\"PowerMonitor\" value=\"0\"/><key name=\"DnsCacheMax\" value=\"1000000\"/><key name=\"ServerdSessionsMax\" value=\"20\"/><key name=\"AutoSizing\" value=\"1\"/><key name=\"AutoSizingModel\" value=\"EVA1\"/><key name=\"AutoSizingCurMem\" value=\"1024\"/><key name=\"AutoSizingMinMem\" value=\"1024\"/><key name=\"AutoSizingMaxMem\" value=\"2048\"/><key name=\"PaygEnrolled\" value=\"0\"/><key name=\"PaygWebcode\" value=\"\"/><key name=\"PaygCustomerId\" value=\"\"/><key name=\"PaygExpiration\" value=\"\"/><key name=\"CurCPU\" value=\"1\"/><key name=\"MaxCPU\" value=\"1\"/><key name=\"SandBoxingReportUrl\" value=\"\"/><key name=\"RedundantPSU\" value=\"0\"/><key name=\"SmartInfo\" value=\"0\"/><key name=\"FileVerification\" value=\"1\"/><key name=\"SMCCapabilities\" value=\"HANetworkActivation,NetworkActivation,Rollback\"/><key name=\"WebservicesCustomItemsMax\" value=\"10000\"/><key name=\"SecurityPortalURL\" value=\"https://security.stormshield.eu/\"/><key name=\"LightIPsecMonitoring\" value=\"1\"/><key name=\"SecureBootDefault\" value=\"0\"/><key name=\"SecureBoot\" value=\"0\"/><key name=\"FwadminEnroll\" value=\"0\"/><key name=\"BIOSVendor\" value=\"innotek GmbH\"/><key name=\"BIOSVersion\" value=\"VirtualBox\"/><key name=\"BIOSReleaseDate\" value=\"12/01/2006\"/><key name=\"BIOSRevision\" value=\"\"/></section></data></serverd><serverd ret=\"100\" code=\"00a00100\" msg=\"Ok\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "system property, SNS 4.8.20 lab",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "system property",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "abcdef00-0000-0000-0000-000000000011",
+          "body": "<?xml version=\"1.0\"?>\n<nws code=\"100\" msg=\"OK\"><serverd ret=\"200\" code=\"01700500\" msg=\"HA non-initialized\"></serverd></nws>",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "ha info, SNS 5.1.5 lab (HA non-initialized)",
+          "headers": [],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "query",
+              "modifier": "cmd",
+              "value": "ha info",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
           "crudKey": "id",
           "callbacks": []
         }

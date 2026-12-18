@@ -1,5 +1,5 @@
 #
-# Copyright 2024 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -24,9 +24,9 @@ use base qw(centreon::plugins::templates::counter);
 
 use strict;
 use warnings;
-use DateTime;
 use POSIX;
 use centreon::plugins::misc;
+use centreon::plugins::constants qw(:counters);
 
 my $unitdiv = { s => 1, w => 604800, d => 86400, h => 3600, m => 60 };
 my $unitdiv_long = { s => 'seconds', w => 'weeks', d => 'days', h => 'hours', m => 'minutes' };
@@ -70,7 +70,7 @@ sub set_counters {
     my ($self, %options) = @_;
 
     $self->{maps_counters_type} = [
-        { name => 'global', type => 0 }
+        { name => 'global', type => COUNTER_TYPE_GLOBAL }
     ];
 
     $self->{maps_counters}->{global} = [
@@ -118,11 +118,11 @@ sub manage_selection {
     };
 
     if (defined($self->{option_results}->{add_system_info})) {
-        $system = $options{custom}->request(command => 'globaladmin getinfos');
+        $system = $options{custom}->request(command => 'system property');
         $self->{output}->output_add(short_msg => sprintf(
                 'product: %s, firmware: %s',
-                $system->{Information}->{ProductModel},
-                $system->{Information}->{Firmware}
+                $system->{Result}->{Model},
+                $system->{Result}->{Version}
             )
         );
     }
@@ -140,17 +140,20 @@ Check uptime.
 
 =item B<--add-system-info>
 
-Display product and firmware informations
+Display product and firmware information.
 
 =item B<--unit>
 
 Select the unit for performance data and thresholds. May be 's' for seconds, 'm' for minutes,
 'h' for hours, 'd' for days, 'w' for weeks. Default is seconds
 
-=item B<--warning-*> B<--critical-*>
+=item B<--warning-uptime>
 
-Thresholds.
-Can be: 'uptime'.
+Threshold.
+
+=item B<--critical-uptime>
+
+Threshold.
 
 =back
 

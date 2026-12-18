@@ -1,5 +1,5 @@
 #
-# Copyright 2024 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -29,6 +29,11 @@ sub check_temperature {
     my ($self, %options) = @_;
 
     return if ($self->check_filter(section => 'temperature', instance => $options{instance}));
+    if (!defined($options{value}) || $options{value} !~ /\d/) {
+        $self->{components}->{temperature}->{skip}++;
+        $self->{output}->output_add(long_msg => sprintf("skipping temperature '%s': no value", $options{instance}));
+        return;
+    }
 
     $self->{components}->{temperature}->{total}++;
     $self->{output}->output_add(
