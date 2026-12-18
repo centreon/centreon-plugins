@@ -1,6 +1,3 @@
-> [!WARNING]
-> This legacy CI documentation is outdated and replaced by [`doc/CI.md`](../../CI.md). On conflict, `doc/CI.md` wins.
-
 # Pipeline CI/CD des plugins
 
 ## Vue d'ensemble

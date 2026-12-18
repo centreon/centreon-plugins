@@ -374,7 +374,91 @@ Bad:
 
 ## 6.plugin.pm
 
-Replaced by the [new plugin](../../perl/guide/new-plugin.md) guide.
+The `plugin.pm` is the first thing to create, it contains:
+
+- A set of instructions to load required libraries and compilation options
+- A list of all **mode(s)** and path(s) to their associated files/perl packages
+- A description that will display when you list all plugins or display this plugin's help.
+
+In this file you can always find : 
+* **license / copyright**
+
+First this file contains the Copyright section. At the end of it, you can add 
+your author informations like this :
+```
+# ...
+# Authors : <your name> <<your email>>
+```
+
+* **package name**
+
+Path to your package. '::' instead of '/', and no .pm 
+at the end.
+
+```perl
+package path::to::plugin;
+```
+
+* **libraries**
+
+Strict and warnings are mandatory
+
+```perl
+use strict;
+use warnings;
+```
+
+One of the centreon libraries :
+
+```perl
+use base qw(**centreon_library**);
+```
+There are five kinds of centreon libraries access here :
+* centreon::plugins::script_simple : Previously the general use case if no custom is needed, more explainations [here](tutorial-api.md) in this section.
+* centreon::plugins::script_custom : Need custom directory - More explainations [here](tutorial-api.md) in this section.
+* centreon::plugins::script_snmp : If SNMP protocol is needed for this plugin
+* centreon::plugins::script_sql : If DB acess is needed for this plugin
+* centreon::plugins::script_wsman : Concern Windows specific protocols
+
+
+* **new constructor**
+
+The plugin need a new constructor to instantiate the object:
+```perl
+sub new {
+      my ($class, %options) = @_;
+      my $self = $class->SUPER::new(package => __PACKAGE__, %options);
+      bless $self, $class;
+
+      # Plugin version declaration is in the new constructor:
+      $self->{version} = '0.1';
+
+      # Several modes can be declared in the new constructor:
+      %{$self->{modes}} = (
+                      'mode1'    => '<plugin_path>::mode::mode1',
+                      'mode2'    => '<plugin_path>::mode::mode2',
+                      ...
+                      );
+
+      return $self;
+}
+```
+
+* **documentation section**
+
+A description of the plugin is needed to generate the documentation:
+
+```perl
+__END__
+
+=head1 PLUGIN DESCRIPTION
+
+<Add a plugin description here>.
+
+=cut
+```
+> **TIP** : You can copy-paste an other plugin.pm and adapt some lines (package, arguments...).
+ The plugin has ".pm" extension because it's a Perl module. So don't forget to add 1; at the end of the file.
 
 [Table of contents](#table_of_contents)
 
@@ -382,7 +466,139 @@ Replaced by the [new plugin](../../perl/guide/new-plugin.md) guide.
 
 ## 7.mode.pm
 
-Replaced by the [new plugin](../../perl/guide/new-plugin.md#modes) and [counter template](../../perl/guide/counter-template.md) guides.
+Mode.pm as plugin.pm has also :
+* license / copyright
+* package name
+* libraries
+* new constructor
+
+But mode.pm also usually contains:
+* options in the new constructor
+* check_options method
+* manage_selection method (called run in old contain)
+
+```perl
+
+  # ...
+  # Authors : <your name> <<your email>>
+  
+  package path::to::plugin::mode::mode1;
+
+  use strict;
+  use warnings;
+  use base qw(centreon::plugins::mode);
+
+  sub new {
+        my ($class, %options) = @_;
+        my $self = $class->SUPER::new(package => __PACKAGE__, %options);
+        bless $self, $class;
+
+        ...
+
+        return $self;
+  }
+```
+Mode version must be declared in the **new** constructor:
+
+```perl
+
+  $self->{version} = '1.0';
+
+```
+Several options can be declared in the **new** constructor:
+
+```perl
+
+  $options{options}->add_options(arguments => {
+      "option1:s" => { name => 'option1' },
+      "option2:s" => { name => 'option2', default => 'value1', not_empty => 1 },
+      "option3"   => { name => 'option3', },
+  });
+
+```
+Here is the description of arguments used in this example:
+
+* option1 : String value
+* option2 : String value with default value "value1", cannot be empty
+* option3 : Boolean value
+
+> **TIP 1** : Options are boolean as default and string if set ":s", no other type are allowed in this argument descriptions. 
+The actual type of an argument, can be validated using the options described below or by implementing a check_option() function, as shown below.
+
+> **TIP 2** : You can have more informations about options format here: http://perldoc.perl.org/Getopt/Long.html
+
+The mode can have a **check_options** method to validate options:
+
+```perl
+
+  sub check_options {
+    my ($self, %options) = @_;
+    $self->SUPER::init(%options);
+    ...
+  }
+
+```
+For example, Warning and Critical thresholds can be validated in 
+**check_options** method:
+
+```perl
+
+  if (($self->{perfdata}->threshold_validate(label => 'warning', value => $self->{option_results}->{warning})) == 0) {
+       $self->{output}->option_exit(short_msg => "Wrong warning threshold '" . $self->{option_results}->{warning} . "'.");
+  }
+  if (($self->{perfdata}->threshold_validate(label => 'critical', value => $self->{option_results}->{critical})) == 0) {
+       $self->{output}->option_exit(short_msg => "Wrong critical threshold '" . $self->{option_results}->{critical} . "'.");
+  }
+
+```
+In this example, help is printed if thresholds do not have a correct format.
+
+Previously went the *run* method, where were performed measurement, check 
+thresholds, display output and format performance datas.
+
+Since this method had been split in at least two methods :
+* **set_counters** : describe data structure and their properties
+  (like  thresholds and how they will be displayed to the users). This 
+  method is split in two functions
+
+```perl
+
+use centreon::plugins::constants qw(:counters);
+
+  sub set_counters {
+    my ($self, %options) = @_;
+
+    $self->{maps_counters_type} = [
+        { name => 'radios', type => COUNTER_TYPE_INSTANCE, cb_prefix_output => 'prefix_radio_output', message_multiple => 'All raadio interfaces are ok' }
+    ];
+
+```
+
+* **manage_selection** : method use as main sub in the mode 
+* Various output custom methods.
+
+Examples are available in the Tutorial section.
+
+Then, declare the module:
+
+```perl
+
+  1;
+
+```
+A description of the mode and its arguments is needed to generate the documentation:
+
+```perl
+
+  __END__
+
+  =head1 PLUGIN DESCRIPTION
+
+  <Add a plugin description here>.
+
+  =cut
+
+```
 
 [Table of contents](#table_of_contents)
 
@@ -390,7 +606,11 @@ Replaced by the [new plugin](../../perl/guide/new-plugin.md#modes) and [counter 
 
 ## 8. Tutorials
 
-Replaced by the [new plugin](../../perl/guide/new-plugin.md) guide and the guides it links.
+To help users to understand the most popular plugins you can find several tutorials to help you to develop your first plugin.
+
+* [API plugin tutorial](tutorial-api.md)
+* [SNMP plugin tutorial](tutorial-snmp.md)
+* [Service discovery tutorial](tutorial-service_discovery.md)
 
 [Table of contents](#table_of_contents)
 
@@ -543,7 +763,64 @@ The output of the same plugin, when one of the storage partition space usages tr
 
 ### 10.3 Performance data and metrics
 
-Replaced by the [metrics](../../perl/guide/metrics.md) guide.
+This part is not mandatory. However, if you want to benefit from Centreon or Nagios©-like tools with built-in metrology features, you will need to adopt this format:
+
+`metric1=<value>[UOM];<warning_value>;<critical_value>;<minimum>;<maximum>`
+
+After the equals sign, split each piece of information about the metric using a semi-colon.
+
+* `metric1=`: The metric’s name is everything before the equals (=) sign. The more detailed it is, the easier it will be to understand a graph or to extend the usability of the metric in a third-party analytics/observability platform. De facto, a metric name must not contain an equals sign. Try to make it self-explanatory even without the Host/Service context.
+* `<value>`: The measurement result, must be a number (int, float)
+* `[UOM]`: Optional Unit Of Measurement. You can also include the unit in the metric’s name as we do in the Centreon metric naming philosophy. It is one of the following:
+  * none (no unit specified), when dealing with a number of things (e.g. users, licences, viruses…)
+  * 's' when dealing with seconds. ‘us’ and ‘ms’ are also valid for microseconds or milliseconds (e.g. response or connection time)
+  * '%' when dealing with percentage (e.g. memory, CPU, storage space…)
+  * 'B' (Bytes), when dealing with storage, memory… The Byte must be the default as it ensures compatibility with all Centreon extensions
+  * When dealing with a network metric or any throughput, ‘b' (Bits). When computing a rate per second, you can use ‘b/s’
+* `<warning_value>`:  Optional. Fill it with the user’s value as a WARNING threshold for the metric.
+* `<critical_value>`: Optional. Fill it with the user-supplied value as a CRITICAL threshold for the metric.
+* `<minimum>`: Optional. Fill it with the lowest value the metric can take.
+* `<maximum>`: Optional. Fill it with the highest value the metric can take.
+
+Frequently, you have to manage the case where you have to display the same metric for several instances of things. The best practice is to choose a character to separate the metric name from its instance with a given character. At Centreon, we use the `#` sign, and we strongly recommend you do the same (it is recognised and processed by Centreon-Broker).
+
+Less frequently, you may want to add even more context; that’s why we created a sub-instance concept following the same principles. Append it to the instance of your metric and use a splitting character to clarify that it is another dimension and not confuse it with the primary instance. We use the `~` sign; once again, we strongly advise you to stick with it whenever it is possible.
+
+#### Centreon Plugin Performance Data / Metrics examples
+
+A **system boot partition**
+
+`'/boot#storage.space.usage.bytes'=255832064B;;0:99579084;0;995790848`
+
+`/boot` is the instance
+
+`storage.space.usage.bytes` is the metric name (note the .bytes at the end specifying the unit)
+
+`B` is the legacy metric’s unit for Bytes.
+
+Pay attention to the critical threshold (0:99579084), always use the same unit.
+
+A **network interface**
+
+`'eth0#interface.traffic.in.bitspersecond'=0.00b/s;;;0;`
+
+`eth0` is the instance
+
+`interface.traffic.in.bitspersecond` is the metric name (note the `.persecond` at the end specifying the unit)
+
+`b/s` is the legacy metric’s unit for bits per second
+
+A **cloud metric**
+
+`'azure-central~/var/lib/mysql#azure.insights.logicaldisk.free.percentage'=94.82%;;;0;100`
+
+`azure-central` is the instance
+
+`/var/lib/mysql` is the sub-instance
+
+`azure.insights.logicaldisk.free.percentage` is the metric name (note the `free` instead of `usage`, and `.percentage` at the end to specify the unit)
+
+`%` is the legacy metric’s unit
 
 ### 10.4 Extended output
 
@@ -595,7 +872,141 @@ Checking sensors
 
 ## 11. Plugins Options
 
-Replaced by the [options and filters](../../perl/guide/options-and-filters.md) guide.
+Option management is a central piece of a successful plugin. You should:
+
+* Carefully name your options to make them **self-explanatory**
+* For a given option, there are two possible behaviours (but only one can apply to a given option): flag (boolean) to enable an option and value, where an additional argument must be provided to set the option's value.
+* Always **check** the values supplied by the user and print a **clear message** when they do not fit with plugin requirements
+* Set the option to a default value when relevant
+
+### 11.1 Option declaration with validation
+
+Options are declared in the mode's `new` constructor using `add_options`. The validation framework in `centreon/plugins/options.pm` provides a declarative approach to validate options automatically.
+
+#### 11.1.1 Basic declaration
+
+```perl
+$options{options}->add_options(arguments => {
+    'hostname:s' => { name => 'hostname', not_empty => 1 },
+    'port:s'     => { name => 'port', default => 443, type => 'port' },
+    'timeout:s'  => { name => 'timeout', type => 'numeric', default => 10 },
+    'verbose'    => { name => 'verbose' },
+});
+```
+
+The `:s` suffix means the option takes a string value. No suffix means the option is a boolean flag.
+
+#### 11.1.2 Available Validators
+
+You can declare multiple validators on the same option:
+
+| Validator | Description | Example | Error Message |
+|-----------|-------------|---------|----------------|
+| `not_empty` | Option must not be empty/undefined | `not_empty => 1` | "Need to specify --{option} option." |
+| `numeric` | Option must be a numeric value | `numeric => 1` | "'{value}' must be a numeric value." |
+| `port` | Option must be a valid TCP port (1-65535) | `port => 1` | "'{value}' must be a numeric TCP port value between 1 and 65535." |
+| `protocol_http` | Option must be 'http' or 'https' | `protocol_http => 1` | "'{value}' must be a valid HTTP protocol ('http' or 'https')." |
+| `greater_than` | Numeric value must be > reference | `greater_than => 0` | "Constraint '>' is not verified." |
+| `greater_than_or_equal` | Numeric value must be >= reference | `greater_than_or_equal => 0` | "Constraint '>=' is not verified." |
+| `less_than` | Numeric value must be < reference | `less_than => 100` | "Constraint '<' is not verified." |
+| `less_than_or_equal` | Numeric value must be <= reference | `less_than_or_equal => 100` | "Constraint '<=' is not verified." |
+| `regexp_match` | Option must match a regex pattern | `regexp_match => '^\d{1,3}\.\d{1,3}$'` | "Does not match pattern." |
+| `is_in` | Option must be one of allowed values | `is_in => ['http', 'https', 'ws']` | "'{value}' not in allowed list." |
+| `type` | Alias for built-in type validators | `type => 'port'` or `type => 'protocol_http'` | (uses built-in error message) |
+| `default` | Default value if option not provided | `default => 'value'` | (not a validator) |
+| `error_message` | Custom error message with placeholders | `error_message => "Custom: %{value} not valid"` | (custom message) |
+
+#### 11.1.3 Using the `type` parameter
+
+The `type` parameter simplifies validation by using predefined types:
+
+```perl
+'port:s'           => { name => 'port', type => 'port', default => 443 },
+'proto:s'          => { name => 'proto', type => 'protocol_http', default => 'https' },
+'timeout:s'        => { name => 'timeout', type => 'numeric', default => 10 },
+```
+
+Built-in types: `port`, `protocol_http`, `numeric`
+
+#### 11.1.4 Combined validators
+
+You can combine multiple validators on a single option:
+
+```perl
+'data:s' => {
+    name => 'data',
+    regexp_match => '^\d\.\d{3}$',
+    error_message => 'Value %{data} does not match our custom format (expected: X.XXX)!'
+},
+
+'port:s' => {
+    name => 'port',
+    type => 'port',
+    not_empty => 1
+},
+
+'retries:s' => {
+    name => 'retries',
+    numeric => 1,
+    greater_than_or_equal => 0,
+    less_than => 100,
+    error_message => 'Retries must be between 0 and 99'
+},
+
+'allowed_protocols:s' => {
+    name => 'allowed_protocols',
+    is_in => ['http', 'https', 'ws', 'wss']
+},
+```
+
+#### 11.1.5 Custom error messages
+
+Use the `error_message` parameter with placeholders to provide user-friendly messages:
+
+```perl
+'data:s' => {
+    name => 'data',
+    regexp_match => '^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$',
+    error_message => 'Invalid IP address: %{data}. Expected format: XXX.XXX.XXX.XXX'
+},
+
+'port:s' => {
+    name => 'port',
+    greater_than => 0,
+    less_than => 65536,
+    error_message => 'Port %{port} is not valid. Must be between 1 and 65535.'
+},
+```
+
+Available placeholders: `%{option}` (option name), `%{value}` (provided value), and any custom placeholder matching your option name `%{option_name}`
+
+#### 11.1.6 Complete example from tutorial
+
+```perl
+sub new {
+    my ($class, %options) = @_;
+    my $self = $class->SUPER::new(package => __PACKAGE__, %options, force_new_perfdata => 1);
+    bless $self, $class;
+
+    $options{options}->add_options(arguments => {
+        'hostname:s'           => { name => 'hostname', not_empty => 1 },
+        'proto:s'              => { name => 'proto', default => 'https', type => 'protocol_http', not_empty => 1 },
+        'port:s'               => { name => 'port', default => 443, type => 'port', not_empty => 1 },
+        'timeout:s'            => { name => 'timeout', type => 'numeric' },
+        'data:s'               => { name => 'data', regexp_match => '^\d\.\d{3}$',
+                                    error_message => 'Value %{data} does not match our custom format!' },
+        'unknown-status:s'     => { name => 'unknown_status', default => '%{http_code} < 200 or %{http_code} >= 300' },
+        'warning-status:s'     => { name => 'warning_status' },
+        'critical-status:s'    => { name => 'critical_status', default => '' }
+    });
+
+    $self->{http} = centreon::plugins::http->new(%options);
+    return $self;
+}
+
+```
+
+All validations are performed automatically when `parse_options()` is called. If validation fails, the plugin exits with status UNKNOWN and displays the error message.
 
 [Table of contents](#table_of_contents)
 
@@ -603,7 +1014,159 @@ Replaced by the [options and filters](../../perl/guide/options-and-filters.md) g
 
 ## 12. Discovery
 
-Replaced by the [discovery](../../perl/guide/discovery.md) guide.
+This section describes how you should format your data to comply with the requirements of Centreon Discovery UI modules.
+
+In a nutshell:
+
+* [host discovery](/docs/monitoring/discovery/hosts-discovery) allows you to return a JSON list the autodiscovery module will understand so the user can choose to automatically or manually add to its monitoring configuration. Optionally, it can use one of the discovered items properties to make some decisions (filter in or out, create or assign a specific host group, etc.)
+* [service discovery](/docs/monitoring/discovery/services-discovery) allows you to return XML data to help users configure unitary checks and link them to a given host (e.g. each VPN definition in AWS VPN, each network interface on a router...).
+
+There's no choice here; you should stick with the guidelines described here after if you want your code to be fully compliant with our modules.
+
+### 12.1 Hosts
+
+The discovery plugin can be a specific script or a particular execution mode enabled with an option. In centreon-plugins, we do it through dedicated `discovery*.pm` modes.
+
+This execution mode is limited to a query toward a cloud provider, an application, or whatever contains a list of assets. The expected output must hold some keys:
+
+* `end_time`: the unix timestamp when the execution stops
+* `start_time`: the unix timestamp when the execution starts
+* `duration`: the duration in seconds (`end_time - start_time`)
+* `discovered_items`: the number of discovered items 
+* `results`: an array of hashes, each hash being a collection of key/values describing the discovered assets. 
+
+```json title='Sample host discovery output'
+{
+   "end_time" : 1649431535,
+   "start_time" : 1649431534,
+   "duration" : 1,
+   "discovered_items" : 2,
+   "results" : [
+         {
+         "public_dns_name" : "ec2-name.eu-west-1.compute.amazonaws.com",
+         "name" : "prod-ec2",
+         "key_name" : "prd-aws-ec2",
+         "tags" : [
+            {
+               "value" : "Licences Management",
+               "key" : "Desc"
+            },
+            {
+               "value" : "CI",
+               "key" : "Billing"
+            }
+         ],
+         "state" : "running",
+         "private_dns_name" : "ip-W-X-Y-Z.eu-west-1.compute.internal",
+         "vpc_id" : "vpc-xxxveafea",
+         "type" : "ec2",
+         "id" : "i-3feafea",
+         "private_ip" : "W.X.Y.Z",
+         "instance_type" : "t2.medium"
+      },
+      {
+         "public_dns_name" : "other-ec2-name.eu-west-1.compute.amazonaws.com",
+         "name" : "prod-other-ec2",
+         "key_name" : "prd-aws-ec2",
+         "tags" : [
+            {
+               "value" : "Licences Management",
+               "key" : "Desc"
+            },
+            {
+               "value" : "CI",
+               "key" : "Billing"
+            }
+         ],
+         "state" : "running",
+         "private_dns_name" : "ip-A-B-C-D.eu-west-1.compute.internal",
+         "vpc_id" : "vpc-xxxveafea",
+         "type" : "ec2",
+         "id" : "i-3gfbgfb",
+         "private_ip" : "A.B.C.D",
+         "instance_type" : "t2.medium"
+      }
+   ]
+}
+```
+
+You can use more advanced structures for values in the result sets, it can be: 
+
+* an array of hashes:
+
+```json title='Nmap discovery - Tags'
+"services" : [
+  {
+    "name" : "ssh",
+    "port" : "22/tcp"
+  },
+  {
+    "port" : "80/tcp",
+    "name" : "http"
+  }
+]
+```
+
+* a flat array: 
+
+```json title='VMWare discovery - IP vMotion'
+"ip_vmotion" : [
+  "10.10.5.21",
+  "10.30.5.21"
+],
+```
+
+Using these structures is convenient when you need to group object properties behind a single key. 
+
+On the users' side, it allows using these values to filter in or out some of the results or make a better choice 
+about the host template for a given discovered host.
+
+### 12.2 Services
+
+Service discovery relies on XML to return information that will be parsed and used by the UI module to 
+create new services efficiently.
+
+As for hosts, it can be an option at runtime, or an execution mode. In centreon-plugins, we choose to have dedicated
+`list<objectname>.pm` modes. 
+
+All `list<objectname>.pm` modes contain two options that will return properties and results that will be used in the 
+discovery rules definitions. 
+
+The first service discovery option is `--disco-format`, it enables the plugin to return the supported keys in the rule: 
+
+```bash title='Linux Network int --disco-format output' 
+-bash-4.2$ /usr/lib/centreon/plugins/centreon_linux_snmp.pl --plugin=os::linux::snmp::plugin --mode=list-interfaces --hostname=127.0.0.1 --disco-format
+<?xml version="1.0" encoding="utf-8"?>
+<data>
+  <element>name</element>
+  <element>total</element>
+  <element>status</element>
+  <element>interfaceid</element>
+  <element>type</element>
+</data>
+```
+
+The output above shows that the discovery of network interfaces on Linux will return those properties:
+
+- `name`: the name of the interface
+- `total`: the maximum bandwidth supported
+- `status`: the configuration status of the interface (convenient to exclude administratively down interfaces)
+- `interfaceid`: the id
+- `type`: interface type (like ethernet, fiber, loopback, etc.)
+
+Executing exactly the same command, substituting `--disco-format` with `--disco-show` will output the discovered interfaces:
+
+```bash title='Linux Network int --disco-show output'
+/usr/lib/centreon/plugins/centreon_linux_snmp.pl --plugin=os::linux::snmp::plugin --mode=list-interfaces --hostname=127.0.0.1 --disco-show
+<?xml version="1.0" encoding="utf-8"?>
+<data>
+  <label status="up" name="lo" type="softwareLoopback" total="10" interfaceid="1"/>
+  <label status="up" name="ens5" type="ethernetCsmacd" total="" interfaceid="2"/>
+</data>
+```
+
+The result contains one line per interface and each line contains each set of properties as a `key="value"` pair. Note that even if
+no data is obtained for a given key, it still has to be displayed (e.g `total=""`).
 
 [Table of contents](#table_of_contents)
 
@@ -611,7 +1174,39 @@ Replaced by the [discovery](../../perl/guide/discovery.md) guide.
 
 ## 13. Performances
 
-Replaced by the [HTTP API](../../perl/guide/http-api.md) (token cache, timeout), [SNMP](../../perl/guide/snmp.md) (index cache) and [command line](../../perl/guide/command-line.md) (timeout) guides.
+A monitoring plugin has to do one thing and do it right - it's important to code your plugin with the idea to make
+it as efficient as possible. Keep in mind that your Plugin might run every minute, against a large
+number of devices, so a minor optimization can result in important benefits at scale.
+
+Also think about the 'thing' you're monitoring, it's important to always try to reduce the overhead of a check
+from the monitored object point of view.
+
+### 13.1 Execution time
+
+The most basic way to bench a plugin performance is its execution time. Use the
+`time` command utility to run your check and measure over several runs how it behaves.
+
+### 13.2 Cache
+
+In some cases, it can be interesting to cache some information.
+
+Caching in a local file might save some calls against an API, for example do not authenticate at every check.
+When possible, use the token obtained at the first check and stored in the cache file to only call the
+authentication endpoint when it's absolutely necessary.
+
+More generally, when an identifier, name or anything that would never change across different executions requires a
+request against the third-party system, cache it to optimize single-check processing time.
+
+### 13.3 Algorithm
+
+Optimizing the number of requests against a third-party system can also lie in the check algorithm. Prefer scraping
+the maximum of data in one check and then filter the results programmatically instead of issuing multiple very specific
+requests that would result in longer execution time and greater load on the target system.
+
+### 13.4 Timeout
+
+A Plugin must always include a timeout to avoid never ending checks that might overload your monitoring
+system when something is broken and that, for any reason, the plugin cannot obtain the information.
 
 [Table of contents](#table_of_contents)
 
@@ -619,7 +1214,19 @@ Replaced by the [HTTP API](../../perl/guide/http-api.md) (token cache, timeout),
 
 ## 14. Security
 
-Replaced by the [command line](../../perl/guide/command-line.md#custom-mode) guide (command overload) and the [packaging layer file](../../../packaging/ARCHITECTURE.md#dependencies) (dependencies).
+### 14.1 System commands
+
+If the plugin requires to execute a command at the operating system level, and users can modify the command name or
+its parameters, make sure that nobody can leverage your plugin's capabilities to break the underlying
+system or access sensitive information.
+
+#### 14.2 Dependencies
+
+There is no need to re-invent the wheel: standard centreon-plugins dependencies provide you with the most common
+external libraries that might be required to write a new plugin.
+
+Don't overuse large libraries that might end being unsupported or where some governance modification might lead to
+security problems.
 
 [Table of contents](#table_of_contents)
 
@@ -627,6 +1234,9 @@ Replaced by the [command line](../../perl/guide/command-line.md#custom-mode) gui
 
 ## 15. Help and documentation
 
-Replaced by the [help (POD)](../../perl/guide/help-pod.md) guide.
+For each plugin, the minimum documentation is the help, you have to explain to users what the plugin
+is doing and how they can use the built-in options to achieve their own alerting scenario.
+
+You can look at how we handle help at mode level with the centreon-plugins framework [here](develop-with-centreon-plugins.md).
 
 [Table of contents](#table_of_contents)

@@ -49,7 +49,7 @@ Protocol words: `Snmp`, `Restapi`, `Api`, `Ssh`, `Wsman`, `Jmx`, `Local`... When
 - SNMP is never provided by default: `perl(SNMP)` / `libsnmp-perl`.
 - A default may exist for one distribution only: check both sections of the template.
 - A dependency needed on one distribution only goes in `dependencies_<distrib>` (`dependencies_el9`), added to `dependencies` for that distribution.
-- A CPAN module that no distribution provides is packaged by this repository: [Perl libraries pipeline](../doc/CI.md#perl-libraries-pipeline).
+- A CPAN module that no distribution provides is packaged by this repository: [Perl libraries pipeline](../doc/en/developer/perl-cpan-libraries-ci.md).
 
 ## Rust packages
 

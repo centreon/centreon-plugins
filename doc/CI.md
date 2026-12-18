@@ -1,84 +1,200 @@
 # Continuous integration
 
-What the GitHub Actions workflows of this repository run, when, and what they deliver, for whoever opens a pull request, reads a failed run or adds a Perl dependency. The package files are described in the [packaging layer file](../packaging/ARCHITECTURE.md); what the tests check in [tests/ARCHITECTURE.md](../tests/ARCHITECTURE.md#what-the-ci-runs). Terms: [glossary](perl/glossary.md).
+## Introduction
 
-## Plugins pipeline
+Centreon Plugins continuous integration is carried by the Centreon Build project.
+This allow easy delivery of plugins on public repositories and better follow-up of changes.
 
-[`.github/workflows/plugins.yml`](../.github/workflows/plugins.yml) builds, tests and delivers the plugin packages.
+This chapter presents the workflows to build and deliver packaged plugins on
+unstable, testing and stable repositories.
 
-### When it runs
+### Basic principles
 
-| Event | Condition |
-|---|---|
-| Pull request | A changed file under `src/`, `packaging/`, `tests/`, `rust-plugins/rs-collections/`, or one of the CI scripts and the package template listed in the workflow's `paths`. A pull request that changes only documentation does not run it. |
-| Push | To `develop` or `master` with the same paths, or a `plugins-*` tag. |
-| Schedule | Every Monday at 01:30 UTC: the nightly run. |
-| Manual | `workflow_dispatch` with `nightly_manual_trigger`. |
+Packaged plugins are formed by two components:
 
-A new push to a pull request cancels the run in progress on that pull request.
+* [Source code](../src)
+* [Configuration files](../packaging) for standalone plugin files build and package dependencies management.
 
-### What it builds and tests
+### Workflows
 
-`get-environment` sets the stability (below), `changes` and `get-plugins` choose the packages, then each package goes through `unit-tests`, `fatpacker`, `package` and `test-plugins`.
+Workflows are available [here](<https://github.com/centreon/centreon-plugins/actions>).
 
-- **Packages chosen** ([`list-plugins-to-build-and-test.py`](../.github/scripts/list-plugins-to-build-and-test.py)): on a pull request, every package whose `files` cover a changed `src/` path, every changed `packaging/` folder, and the packages of the changed `tests/` folders (tested, not rebuilt). A change under `src/centreon/plugins/` or to the package template selects every package. A push or a nightly run selects every package.
-- **Unit tests**: `yath` on `tests/`, on each distribution.
-- **Fatpack**: one standalone script per package from its `files` and the framework's default files ([packaging](../packaging/ARCHITECTURE.md#files-is-the-only-source-of-truth)).
-- **Robot tests**: [`plugins-robot-tests.yml`](../.github/workflows/plugins-robot-tests.yml) installs each package and runs its Robot tests against the installed plugin, not `src/` ([tests](../tests/ARCHITECTURE.md#what-the-ci-runs)).
+* Each time a commit is made on **develop** branch, a build is triggered and publish updated plugins in unstable repositories
+* Each time a commit is made on a branch name which begins by **release**, a build is triggered and publish updated plugins in testing repositories
+* Each time a commit is made on **master** branch, a build is triggered and publish updated plugins in stable repositories
+* Each time a pull request is opened or updated, a build is triggered and publish updated plugins as artifacts (zip file downloadable directly from workflow)
 
-| Distribution | Format | Robot tests |
-|---|---|---|
-| `el8`, `el9` (AlmaLinux 8, 9) | RPM | Yes |
-| `el10` (AlmaLinux 10) | RPM | No: `--help` of each mode only |
-| `bookworm` (Debian 12), `jammy` (Ubuntu 22.04), `noble` (Ubuntu 24.04) | DEB | Yes |
-| `trixie` (Debian 13) | DEB | No: `--help` of each mode only |
+When plugins are built, The version is the current date and the release is the current time
 
-### Stability and delivery
+## How to create a new packaged plugin
 
-The branch sets the stability, which sets the version and the delivery ([`get-environment.yml`](../.github/workflows/get-environment.yml)):
+### Create configuration files
 
-| Branch | Stability | Version | Delivery |
-|---|---|---|---|
-| Any other branch (pull requests) | `canary` | `YYYYMM00` | None |
-| `develop` | `unstable` | Build date, `YYYYMMDD` | `unstable` repository |
-| `release-YYYYMMDD`, `hotfix-YYYYMMDD` | `testing` | The date of the branch name | `testing` repository |
-| `master`, or a `plugins-*` tag | `stable` | [`.version.plugins`](../.version.plugins) | Nothing is built: the `testing` packages are promoted, then the `plugins-<version>` tag is created |
+#### Create new directory
 
-A push to `master` promotes only when it merges a `release-*` or `hotfix-*` pull request.
+In the *centreon-build/packaging/* directory, create a new directory.
 
-### Labels
+```bash
+# cd packaging
+# mkdir centreon-plugin-<name>
+```
 
-- `skip-workflow-plugins`: set on the pull request after a successful run. On the next push, the run is skipped if no file of the workflow's `paths` changed; otherwise the label is removed and the pipeline runs.
-- `upload-artifacts`: adds the list of chosen packages (`plugins.json`) and the built packages to the run's artifacts.
+The name of the package is generaly made from the tree of the plugin's source code but with some
+specificities, for examples:
 
-### When a run fails
+* *centreon-plugin-Network-Huawei-Snmp* plugin is for *network/huawei/snmp/* source code,
+* *centreon-plugin-Applications-Antivirus-Kaspersky-Snmp* plugin is for *apps/antivirus/kaspersky/snmp/* source code,
+* *centreon-plugin-Network-Firewalls-Paloalto-Standard-Snmp* plugin is for *network/paloalto/snmp/* source code.
 
-| Failed job | Where to look |
-|---|---|
-| `unit-tests` | Artifact `plugin-installation-<distrib>-...`: `lastlog.jsonl`. Run them locally: [Verification](../AGENTS.md#verification). |
-| `fatpacker`, `package` | The job log: often a `files` entry that does not exist. |
-| `test-plugins` | Artifact `test-plugins-log-<distrib>-<arch>-<index>`: Robot reports. A package that passes from `src/` and fails here usually misses a file in `files`. |
-| Nightly run | A Jira ticket is created on the first failed attempt. |
+Ask slack *#software-plugin-packs* channel to confirm name if needed.
 
-## Perl libraries pipeline
+#### Create standalone plugin configuration file
 
-[`.github/workflows/perl-cpan-libraries.yml`](../.github/workflows/perl-cpan-libraries.yml) packages the CPAN modules that the plugins need and that a supported distribution does not provide, for every distribution above.
+In the previously created directory, create a new JSON file named *pkg.json*.
 
-- It runs on a pull request or a push to `develop` / `master` that changes [`.github/packaging/cpan-libraries.json`](../.github/packaging/cpan-libraries.json), on a `plugins-*` tag, and by hand.
-- For each library and distribution, it builds only what is missing: not in the official repositories of the distribution (with EPEL and CRB on AlmaLinux), and not already in the Centreon repository at that version. Then it tests the installation and delivers with the same stability rules as the plugins.
+In this file must appear the following mandatory entries:
 
-To add a library:
+* *pkg_name*: name of the package, same than the parent directory,
+* *pkg_summary*: short string describing the plugin, starting with "Centreon Plugin to monitor",
+* *plugin_name*: name of the standalone plugin file, starting with "centreon_" and made of words making this file unique,
+* *files*: table listing all files that should be included in the standalone file, like common code and specific plugin code.
 
-1. Add an entry to `libraries` in `cpan-libraries.json`: `{ "name": "My::Module", "rpm": {}, "deb": {} }`. A library is built for a format only when its section exists; the keys of a section (`version`, `build_distribs`, `build_names`, `rpm_dependencies`, `deb_dependencies`, `use_dh_make_perl`...) follow the existing entries.
-2. Add the package name to the `rpm.json` / `deb.json` of each plugin that needs it ([packaging](../packaging/ARCHITECTURE.md#dependencies)).
+For example:
 
-Modules that are not on CPAN or need a patch live in [`dependencies/`](../dependencies/), each built by its own workflow (`perl-openwsman.yml`, `perl-keepass-reader.yml`, `perl-filesys-smbclient.yml`, `plink.yml`, `centreon-plugins-sudoers.yml`).
+```bash
+{
+    "pkg_name": "centreon-plugin-Applications-Antivirus-Kaspersky-Snmp",
+    "pkg_summary": "Centreon Plugin to monitor Kaspersky Security Center using SNMP",
+    "plugin_name": "centreon_kaspersky_snmp.pl",
+    "files": [
+        "centreon/plugins/script_snmp.pm",
+        "centreon/plugins/snmp.pm",
+        "apps/antivirus/kaspersky/snmp/"
+    ]
+}
+```
 
-## Other checks on pull requests
+The following files are included by default:
 
-| Workflow | Runs when | Checks |
-|---|---|---|
-| [`spellchecker.yml`](../.github/workflows/spellchecker.yml) | `src/` changes | POD spelling of the changed `.pm` files, as the pre-commit hook does. |
-| [`generic-plugins.yml`](../.github/workflows/generic-plugins.yml) | `rust-plugins/` or the `*-snmp-rs` packages change | Builds and tests the Rust plugins. |
-| [`secu-secret-scan.yml`](../.github/workflows/secu-secret-scan.yml), [`secu-dependency-scan.yml`](../.github/workflows/secu-dependency-scan.yml) | Every pull request | Secrets and vulnerable dependencies. |
-| [`actionlint.yml`](../.github/workflows/actionlint.yml) | `.github/` changes | Workflow syntax. |
+* centreon/plugins/alternative/Getopt.pm,
+* centreon/plugins/alternative/FatPackerOptions.pm,
+* centreon/plugins/misc.pm,
+* centreon/plugins/mode.pm,
+* centreon/plugins/multi.pm,
+* centreon/plugins/options.pm,
+* centreon/plugins/output.pm,
+* centreon/plugins/perfdata.pm,
+* centreon/plugins/script.pm,
+* centreon/plugins/statefile.pm,
+* centreon/plugins/templates/counter.pm,
+* centreon/plugins/templates/hardware.pm,
+* centreon/plugins/values.pm.
+
+#### Create package dependencies management files
+
+In the previously created directory, create two new JSON files named *rpm.json* and *deb.json*.
+
+In this files must appear the following mandatory entry:
+
+* *dependencies*: table listing all the perl dependencies that should be installed (does not include Perl core libraries),
+
+Example of *rpm.json* file:
+
+```bash
+{
+    "dependencies": [
+        "perl(SNMP)",
+        "perl(DateTime)"
+    ]
+}
+```
+
+Example of *deb.json* file:
+
+```bash
+{
+    "dependencies": [
+        "libsnmp-perl",
+        "libdatetime-perl"
+    ]
+}
+```
+
+Extra entries can be used in *rpm.json* and *deb.json*, for example to make a package obsoleting another one:
+
+```bash
+    "conflicts": "centreon-plugin-Old-Plugin",
+    "replaces": "centreon-plugin-Old-Plugin",
+    "provides": "centreon-plugin-Old-Plugin",
+```
+
+### Commit and push changes
+
+In the project directory, create a new branch:
+
+```bash
+# git checkout -B add-my-new-plugin
+```
+
+Add the new directory and files to be commited:
+
+```bash
+# git add packaging/centreon-plugin-My-Plugin
+```
+
+Commit the changes, respecting project format:
+
+```bash
+# git commit -m "feat(plugin): add new my-plugin json files"
+```
+
+Push the commit to your own fork:
+
+```bash
+# git push https://github.com/<username>/centreon-plugins add-my-new-plugin
+```
+
+Create a new pull request on the project
+
+Check packaged plugins in workflow artifacts
+
+## How to edit a packaged plugin
+
+### Edit configuration files
+
+In the plugin configuration files directory, edit either *pkg.json*, *rpm.json* or *deb.json* files.
+
+```bash
+# cd packaging/centreon-plugin-My-Plugin
+# vi pkg.json
+```
+
+### Commit and push changes
+
+In the project directory, create a new branch:
+
+```bash
+# git checkout -B fix-my-plugin
+```
+
+Add the modified files to be commited:
+
+```bash
+# git add packaging/centreon-plugin-My-Plugin/pkg.json
+```
+
+Commit the changes, respecting project format:
+
+```bash
+# git commit -m "fix(plugin): fix my-plugin pkg.json file, adding common code"
+```
+
+Push the commit to your own fork:
+
+```bash
+# git push https://github.com/<username>/centreon-plugins fix-my-plugin
+```
+
+Create a new pull request on the project
+
+Check packaged plugins in workflow artifacts
