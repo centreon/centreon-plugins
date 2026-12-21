@@ -1,5 +1,5 @@
 #
-# Copyright 2024 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -24,18 +24,13 @@ use base qw(centreon::plugins::templates::counter);
 
 use strict;
 use warnings;
-
-sub prefix_memory_output {
-    my ($self, %options) = @_;
-
-    return 'Memory usage ';
-}
+use centreon::plugins::constants qw(:counters :values);
 
 sub set_counters {
     my ($self, %options) = @_;
     
     $self->{maps_counters_type} = [
-        { name => 'global', type => 0, cb_prefix_output => 'prefix_memory_output', skipped_code => { -10 => 1 } }
+        { name => 'global', type => COUNTER_TYPE_GLOBAL, prefix_output => 'Memory usage ', skipped_code => { NO_VALUE() => 1 } }
     ];
     
     $self->{maps_counters}->{global} = [
@@ -94,6 +89,14 @@ sub set_counters {
                     { template => '%.2f', min => 0, max => 100, unit => '%' }
                 ]
             }
+        },
+        { label => 'socket', nlabel => 'memory.socket.percentage', set => {
+                key_values => [ { name => 'socket' } ],
+                output_template => 'socket: %.2f %%',
+                perfdatas => [
+                    { template => '%.2f', min => 0, max => 100, unit => '%' }
+                ]
+            }
         }
     ];
 }
@@ -113,30 +116,19 @@ sub manage_selection {
 
     my $system = $options{custom}->request(command => 'monitor system');
 
-    # host,frag,icmp,conn,dtrack,dyn
-    # host,frag,icmp,conn,ether_state,dtrack,dyn
+    my $fields = {
+        6 => [ 'host', 'frag', 'icmp', 'conn', 'dtrack', 'dyn' ],
+        7 => [ 'host', 'frag', 'icmp', 'conn', 'ether_state', 'dtrack', 'dyn' ],
+        8 => [ 'host', 'frag', 'icmp', 'conn', 'ether_state', 'dtrack', 'dyn', 'socket' ]
+    };
 
-    my @values = split(/,/, $system->{STAT_Result}->{mem});
-    my $fields = scalar(@values);
-    if ($fields == 7) {
-        $self->{global} = { 
-            host => $values[0],
-            frag => $values[1],
-            icmp => $values[2],
-            conn => $values[3],
-            ether_state => $values[4], 
-            dtrack => $values[5],
-            dyn => $values[6]
-        };
-    } elsif ($fields == 6) {
-        $self->{global} = { 
-            host => $values[0],
-            frag => $values[1],
-            icmp => $values[2],
-            conn => $values[3],
-            dtrack => $values[4],
-            dyn => $values[5]
-        };
+    my @values = split(/,/, $system->{STAT_Result}->{mem} // '');
+    $self->{output}->option_exit(short_msg => 'Unexpected memory format: ' . scalar(@values) . ' values')
+        if (!defined($fields->{scalar(@values)}));
+
+    $self->{global} = {};
+    for (my $i = 0; $i < scalar(@values); $i++) {
+        $self->{global}->{ $fields->{scalar(@values)}->[$i] } = $values[$i];
     }
 }
 
@@ -150,11 +142,69 @@ Check memory.
 
 =over 8
 
-=item B<--warning-*> B<--critical-*>
+=item B<--warning-host>
 
-Thresholds.
-Can be: 'host', 'frag', 'conn', 'icmp',
-'dtrack', 'dyn', 'etherstate'. 
+Threshold.
+
+=item B<--warning-frag>
+
+Threshold.
+
+=item B<--warning-conn>
+
+Threshold.
+
+=item B<--warning-icmp>
+
+Threshold.
+
+=item B<--warning-dtrack>
+
+Threshold.
+
+=item B<--warning-dyn>
+
+Threshold.
+
+=item B<--warning-etherstate>
+
+Threshold.
+
+=item B<--warning-socket>
+
+Threshold.
+
+=item B<--critical-host>
+
+Threshold.
+
+=item B<--critical-frag>
+
+Threshold.
+
+=item B<--critical-conn>
+
+Threshold.
+
+=item B<--critical-icmp>
+
+Threshold.
+
+=item B<--critical-dtrack>
+
+Threshold.
+
+=item B<--critical-dyn>
+
+Threshold.
+
+=item B<--critical-etherstate>
+
+Threshold.
+
+=item B<--critical-socket>
+
+Threshold.
 
 =back
 
