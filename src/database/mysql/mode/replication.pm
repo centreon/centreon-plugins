@@ -1,5 +1,5 @@
 #
-# Copyright 2024 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -25,6 +25,7 @@ use base qw(centreon::plugins::templates::counter);
 use strict;
 use warnings;
 use centreon::plugins::templates::catalog_functions qw(catalog_status_threshold_ng);
+use centreon::plugins::constants qw(:counters :values);
 
 sub custom_connection_output {
     my ($self, %options) = @_;
@@ -81,13 +82,13 @@ sub set_counters {
     my ($self, %options) = @_;
 
     $self->{maps_counters_type} = [
-        { name => 'global', type => 0 },
-        { name => 'servers', type => 3, cb_prefix_output => 'prefix_server_output', cb_long_output => 'server_long_output', indent_long_output => '    ', message_multiple => 'All database instances are ok',
+        { name => 'global', type => COUNTER_TYPE_GLOBAL },
+        { name => 'servers', type => COUNTER_TYPE_MULTIPLE, cb_prefix_output => 'prefix_server_output', cb_long_output => 'server_long_output', indent_long_output => '    ', message_multiple => 'All database instances are ok',
           group => [
-                { name => 'connection', type => 0, skipped_code => { -10 => 1 } },
-                { name => 'thread_sql', type => 0, skipped_code => { -10 => 1 } },
-                { name => 'thread_io', type => 0, skipped_code => { -10 => 1 } },
-                { name => 'position', type => 0, skipped_code => { -10 => 1 } }
+                { name => 'connection', type => COUNTER_MULTIPLE_INSTANCE, skipped_code => { NO_VALUE() => 1 } },
+                { name => 'thread_sql', type => COUNTER_MULTIPLE_INSTANCE, skipped_code => { NO_VALUE() => 1 } },
+                { name => 'thread_io', type => COUNTER_MULTIPLE_INSTANCE, skipped_code => { NO_VALUE() => 1 } },
+                { name => 'position', type => COUNTER_MULTIPLE_INSTANCE, skipped_code => { NO_VALUE() => 1 } }
             ]
         }
     ];
@@ -106,7 +107,7 @@ sub set_counters {
     $self->{maps_counters}->{connection} = [
         {
             label => 'connection-status',
-            type => 2,
+            type => COUNTER_KIND_TEXT,
             critical_default => '%{status} ne "ok"',
             set => {
                 key_values => [ { name => 'status' }, { name => 'error_message' }, { name => 'display' } ],
@@ -120,7 +121,7 @@ sub set_counters {
     $self->{maps_counters}->{thread_sql} = [
         {
             label => 'thread-sql-status',
-            type => 2,
+            type => COUNTER_KIND_TEXT,
             set => {
                 key_values => [ { name => 'running' }, { name => 'error_message' }, { name => 'display' } ],
                 closure_custom_output => $self->can('custom_thread_sql_output'),
@@ -133,7 +134,7 @@ sub set_counters {
     $self->{maps_counters}->{thread_io} = [
         {
             label => 'thread-io-status',
-            type => 2,
+            type => COUNTER_KIND_TEXT,
             set => {
                 key_values => [ { name => 'running' }, { name => 'error_message' }, { name => 'display' } ],
                 closure_custom_output => $self->can('custom_thread_io_output'),
@@ -157,7 +158,7 @@ sub set_counters {
             unknown_default => '%{replication_status} =~ /configurationIssue/i',
             warning_default => '%{replication_status} =~ /inProgress/i',
             critical_default => '%{replication_status} =~ /connectIssueToMaster/i',
-            type => 2,
+            type => COUNTER_KIND_TEXT,
             set => {
                 key_values => [ { name => 'replication_status' }, { name => 'display' } ],
                 closure_custom_output => $self->can('custom_replication_output'),
@@ -186,9 +187,27 @@ sub sql_query_show_slave_status {
         $options{sql}->query(query => q{
             SHOW ALL SLAVES STATUS
         });
+    } elsif (!$options{sql}->is_mariadb() && $options{sql}->is_version_minimum(version => '8.0.22')) {
+        $options{sql}->query(query => q{
+            SHOW REPLICA STATUS
+        });
     } else {
         $options{sql}->query(query => q{
             SHOW SLAVE STATUS
+        });
+    }
+}
+
+sub sql_query_show_master_status {
+    my ($self, %options) = @_;
+
+    if (!$options{sql}->is_mariadb() && $options{sql}->is_version_minimum(version => '8.2.0')) {
+        $options{sql}->query(query => q{
+            SHOW BINARY LOG STATUS
+        });
+    } else {
+        $options{sql}->query(query => q{
+            SHOW MASTER STATUS
         });
     }
 }
@@ -211,11 +230,13 @@ sub check_slave {
     $self->sql_query_show_slave_status(sql => $options{sql});
 
     my $result = $options{sql}->fetchrow_hashref();
+    my $io_running = $result->{Replica_IO_Running} // $result->{Slave_IO_Running};
+    my $sql_running = $result->{Replica_SQL_Running} // $result->{Slave_SQL_Running};
     my $slave_running = 0;
-    if (defined($result->{Slave_IO_Running})) {
+    if (defined($io_running)) {
         my $running = 'no';
 
-        if ($result->{Slave_IO_Running} =~ /^yes$/i) {
+        if ($io_running =~ /^yes$/i) {
             $slave_running = 1;
             $running = 'yes';
         }
@@ -225,10 +246,10 @@ sub check_slave {
             error_message => defined($result->{Last_IO_Error}) ? $result->{Last_IO_Error} : ''
         };
     }
-    if (defined($result->{Slave_SQL_Running})) {
+    if (defined($sql_running)) {
         my $running = 'no';
 
-        if ($result->{Slave_SQL_Running} =~ /^yes$/i) {
+        if ($sql_running =~ /^yes$/i) {
             $slave_running = 1;
             $running = 'yes';
         }
@@ -250,17 +271,19 @@ sub check_master_slave_position {
     return if ($self->{servers}->{ $options{name_slave} }->{connection}->{status} ne 'ok');
     return if ($self->{servers}->{ $options{name_slave} }->{is_slave} == 0);
 
-    $options{sql_master}->query(query => q{
-        SHOW MASTER STATUS
-    });
+    $self->sql_query_show_master_status(sql => $options{sql_master});
     my $master_result = $options{sql_master}->fetchrow_hashref();
 
     $self->sql_query_show_slave_status(sql => $options{sql_slave});
     my $slave_result = $options{sql_slave}->fetchrow_hashref();
+    my $seconds_behind_master = $slave_result->{Seconds_Behind_Source} // $slave_result->{Seconds_Behind_Master};
+    $seconds_behind_master = undef if (defined($seconds_behind_master) && $seconds_behind_master eq 'NULL');
+    my $master_log_file = $slave_result->{Source_Log_File} // $slave_result->{Master_Log_File};
+    my $read_master_log_pos = $slave_result->{Read_Source_Log_Pos} // $slave_result->{Read_Master_Log_Pos};
 
     $self->{servers}->{ $options{name_slave} }->{position} = {
         display => $options{name_slave},
-        latency => $slave_result->{Seconds_Behind_Master},
+        latency => $seconds_behind_master,
         replication_status => 'ok'
     };
 
@@ -271,27 +294,27 @@ sub check_master_slave_position {
     my ($slave_sql_thread_ko, $slave_sql_thread_warning, $slave_sql_thread_ok) = (1, 1, 1);
     while ((my $row = $options{sql_slave}->fetchrow_hashref())) {
         my $state = $row->{State};
-        $slave_sql_thread_ko = 0 if (defined($state) && $state =~ /^(Waiting to reconnect after a failed binlog dump request|Connecting to master|Reconnecting after a failed binlog dump request|Waiting to reconnect after a failed master event read|Waiting for the slave SQL thread to free enough relay log space)$/i);
-        $slave_sql_thread_warning = 0 if (defined($state) && $state =~ /^Waiting for the next event in relay log|Reading event from the relay log$/i);
-        $slave_sql_thread_ok = 0 if (defined($state) && $state =~ /^Has read all relay log; waiting for the slave I\/O thread to update it$/i);
+        $slave_sql_thread_ko = 0 if (defined($state) && $state =~ /^(?:Waiting to reconnect after a failed binlog dump request|Connecting to (?:master|source)|Reconnecting after a failed binlog dump request|Waiting to reconnect after a failed (?:master|source) event read|Waiting for the (?:slave|replica) SQL thread to free enough relay log space)$/i);
+        $slave_sql_thread_warning = 0 if (defined($state) && $state =~ /^(?:Waiting for the next event in relay log|Reading event from the relay log)$/i);
+        $slave_sql_thread_ok = 0 if (defined($state) && $state =~ /^(?:(?:Slave|Replica) has read all relay log; waiting for more updates|Has read all relay log; waiting for the slave I\/O thread to update it)$/i);
     }
 
     if ($slave_sql_thread_ko == 0) {
         $self->{servers}->{ $options{name_slave} }->{position}->{replication_status} = 'connectIssueToMaster';
-    } elsif (($master_result->{File} ne $slave_result->{Master_Log_File} ||
-              $master_result->{Position} !=  $slave_result->{Read_Master_Log_Pos}) &&
-             ($slave_sql_thread_warning == 0 || $slave_sql_thread_ok == 0)
+    } elsif (($master_result->{File} ne $master_log_file
+              || $master_result->{Position} != $read_master_log_pos)
+             && ($slave_sql_thread_warning == 0 || $slave_sql_thread_ok == 0)
     ) {
         $self->{servers}->{ $options{name_slave} }->{position}->{replication_status} = 'inProgress';
     } else {
         $master_result->{File} =~ /(\d+)$/;
         my $master_bin_num = $1;
-        $slave_result->{Master_Log_File} =~ /(\d+)$/;
+        $master_log_file =~ /(\d+)$/;
         my $slave_bin_num = $1;
         my $diff_binlog = abs($master_bin_num - $slave_bin_num);
 
         # surely of missconfiguration of the plugin
-        if ($diff_binlog > 1 && $slave_result->{Seconds_Behind_Master} < 10) {
+        if ($diff_binlog > 1 && defined($seconds_behind_master) && $seconds_behind_master < 10) {
             $self->{servers}->{ $options{name_slave} }->{position}->{replication_status} = 'configurationIssue';
         }
     }
@@ -300,14 +323,10 @@ sub check_master_slave_position {
 sub manage_selection {
     my ($self, %options) = @_;
     
-    if (ref($options{sql}) ne 'ARRAY') {
-        $self->{output}->add_option_msg(short_msg => "Need to use --multiple options.");
-        $self->{output}->option_exit();
-    }
-    if (scalar(@{$options{sql}}) < 2) {
-        $self->{output}->add_option_msg(short_msg => "Need to specify two MySQL Server.");
-        $self->{output}->option_exit();
-    }
+    $self->{output}->option_exit(short_msg => 'Need to use --multiple options.')
+        if (ref($options{sql}) ne 'ARRAY');
+    $self->{output}->option_exit(short_msg => 'Need to specify two MySQL Server.')
+        if (scalar(@{$options{sql}}) < 2);
 
     my ($sql_server1, $sql_server2) = @{$options{sql}};
     my ($server1_name, $server2_name) = ($sql_server1->get_id(), $sql_server2->get_id());
@@ -395,10 +414,21 @@ You can use the following variables: %{replication_status}, %{display}
 Define the conditions to match for the status to be CRITICAL (default: '%{replication_status} =~ /connectIssueToMaster/i').
 You can use the following variables: %{replication_status}, %{display}
 
-=item B<--warning-*> B<--critical-*>
+=item B<--warning-slaves-running>
 
-Thresholds.
-Can be: 'slaves-running', 'slave-latency' (s).
+Threshold.
+
+=item B<--critical-slaves-running>
+
+Threshold.
+
+=item B<--warning-slave-latency>
+
+Threshold in seconds.
+
+=item B<--critical-slave-latency>
+
+Threshold in seconds.
 
 =back
 
