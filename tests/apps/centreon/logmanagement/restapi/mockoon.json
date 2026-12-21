@@ -33,12 +33,26 @@
               "value": "3600",
               "invert": false,
               "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "User-Agent",
+              "value": "Centreon-Plugin-CLM/1.0",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "X-Api-Key",
+              "value": "token",
+              "invert": false,
+              "operator": "equals"
             }
           ],
-          "rulesOperator": "OR",
+          "rulesOperator": "AND",
           "disableTemplating": false,
           "fallbackTo404": false,
-          "default": true,
+          "default": false,
           "crudKey": "id",
           "callbacks": []
         },
@@ -60,12 +74,50 @@
               "value": "60",
               "invert": false,
               "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "User-Agent",
+              "value": "Centreon-Plugin-CLM/1.0",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "X-Api-Key",
+              "value": "token",
+              "invert": false,
+              "operator": "equals"
             }
           ],
-          "rulesOperator": "OR",
+          "rulesOperator": "AND",
           "disableTemplating": false,
           "fallbackTo404": false,
           "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "e958e8da-a867-46a9-8938-03eb68641ed7",
+          "body": "{\"message\": \"Missing or unexpected User-Agent or X-Api-Key header\"}",
+          "latency": 0,
+          "statusCode": 403,
+          "label": "missing or unexpected User-Agent or X-Api-Key",
+          "headers": [
+            {
+              "key": "content-type",
+              "value": "application/json"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
           "crudKey": "id",
           "callbacks": []
         }
@@ -81,50 +133,6 @@
       "method": "get",
       "endpoint": "v1/orgs/org/alerts/events",
       "responses": [
-        {
-          "uuid": "fadd5167-bb87-47c8-9d63-2311a1fbdebc",
-          "body": "{\n  \"results\": [\n    {\n      \"id\": \"123\",\n      \"ruleId\": \"id123\",\n      \"runId\": \"543\",\n      \"updatedAt\": \"2026-06-09T12:00:00.060Z\",\n      \"status\": \"ok\",\n      \"message\": \"Event generated with status: Ok\",\n      \"attributes\": {\n        \"alert_rule.name\": \"Apache errors \",\n        \"alert_rule.frequency\": 300\n      }\n    },\n    {\n      \"id\": \"234\",\n      \"ruleId\": \"id234\",\n      \"runId\": \"654\",\n      \"updatedAt\": \"2026-06-09T12:00:00.055Z\",\n      \"status\": \"unknown\",\n      \"message\": \"Error during flow execution\",\n      \"attributes\": {\n        \"alert_rule.name\": \"Apache error\",\n        \"alert_rule.frequency\": 300\n      }\n    },\n    {\n      \"id\": \"345\",\n      \"ruleId\": \"id345\",\n      \"runId\": \"765\",\n      \"updatedAt\": \"2026-06-09T12:00:00.053Z\",\n      \"status\": \"ok\",\n      \"message\": \"Event generated with status: Ok\",\n      \"attributes\": {\n        \"alert_rule.name\": \"Test\",\n        \"alert_rule.frequency\": 300\n      }\n    },\n    {\n      \"id\": \"456\",\n      \"ruleId\": \"id456\",\n      \"runId\": \"876\",\n      \"updatedAt\": \"2026-06-09T12:00:00.049Z\",\n      \"status\": \"ok\",\n      \"message\": \"Event generated with status: Ok\",\n      \"attributes\": {\n        \"alert_rule.name\": \"MySQL slow queries\",\n        \"alert_rule.frequency\": 300\n      }\n    },\n    {\n      \"id\": \"567\",\n      \"ruleId\": \"id567\",\n      \"runId\": \"987\",\n      \"updatedAt\": \"2026-06-09T12:00:00.037Z\",\n      \"status\": \"ok\",\n      \"message\": \"Event generated with status: Ok\",\n      \"attributes\": {\n        \"alert_rule.name\": \"Watchdog\",\n        \"alert_rule.frequency\": 300\n      }\n    }\n  ],\n  \"meta\": {\n    \"total\": 5,\n    \"page\": 1,\n    \"limit\": 10,\n    \"first\": \"https://api.euwest1.obs.mycentreon.com/orgs/mbe-org/alerts/events?sortBy=%7B%22updated_at%22%3A%22DESC%22%7D&search=&status=%5B%5D&page=1&limit=10\",\n    \"last\": \"https://api.euwest1.obs.mycentreon.com/orgs/mbe-org/alerts/events?sortBy=%7B%22updated_at%22%3A%22DESC%22%7D&search=&status=%5B%5D&page=1&limit=10\"\n  }\n}",
-          "latency": 0,
-          "statusCode": 200,
-          "label": "Default response",
-          "headers": [
-            {
-              "key": "access-control-allow-headers",
-              "value": "Content-Type, Origin, Accept, Authorization, Content-Length, X-Requested-With"
-            },
-            {
-              "key": "access-control-allow-methods",
-              "value": "GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS"
-            },
-            {
-              "key": "access-control-allow-origin",
-              "value": "*"
-            },
-            {
-              "key": "content-security-policy",
-              "value": "default-src 'none'"
-            },
-            {
-              "key": "content-type",
-              "value": "text/html; charset=utf-8"
-            },
-            {
-              "key": "x-content-type-options",
-              "value": "nosniff"
-            }
-          ],
-          "bodyType": "INLINE",
-          "filePath": "",
-          "databucketID": "",
-          "sendFileAsBody": false,
-          "rules": [],
-          "rulesOperator": "OR",
-          "disableTemplating": false,
-          "fallbackTo404": false,
-          "default": false,
-          "crudKey": "id",
-          "callbacks": []
-        },
         {
           "uuid": "71eb7642-1181-49cb-ab97-563548dbcca7",
           "body": "{\n  \"results\": [\n    {\n      \"id\": \"234\",\n      \"ruleId\": \"id234\",\n      \"runId\": \"654\",\n      \"updatedAt\": \"2026-06-09T12:00:00.055Z\",\n      \"status\": \"unknown\",\n      \"message\": \"Error during flow execution\",\n      \"attributes\": {\n        \"alert_rule.name\": \"Apache error\",\n        \"alert_rule.frequency\": 300\n      }\n    }\n  ],\n  \"meta\": {\n    \"total\": 1,\n    \"page\": 1,\n    \"limit\": 10,\n    \"first\": \"https://api.euwest1.obs.mycentreon.com/orgs/mbe-org/alerts/events?sortBy=%7B%22updated_at%22%3A%22DESC%22%7D&search=&status=%5B%5D&page=1&limit=10\",\n    \"last\": \"https://api.euwest1.obs.mycentreon.com/orgs/mbe-org/alerts/events?sortBy=%7B%22updated_at%22%3A%22DESC%22%7D&search=&status=%5B%5D&page=1&limit=10\"\n  }\n}",
@@ -168,12 +176,109 @@
               "value": "[\"unknown\"]",
               "invert": false,
               "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "User-Agent",
+              "value": "Centreon-Plugin-CLM/1.0",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "X-Api-Key",
+              "value": "token",
+              "invert": false,
+              "operator": "equals"
             }
           ],
-          "rulesOperator": "OR",
+          "rulesOperator": "AND",
           "disableTemplating": false,
           "fallbackTo404": false,
           "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "fadd5167-bb87-47c8-9d63-2311a1fbdebc",
+          "body": "{\n  \"results\": [\n    {\n      \"id\": \"123\",\n      \"ruleId\": \"id123\",\n      \"runId\": \"543\",\n      \"updatedAt\": \"2026-06-09T12:00:00.060Z\",\n      \"status\": \"ok\",\n      \"message\": \"Event generated with status: Ok\",\n      \"attributes\": {\n        \"alert_rule.name\": \"Apache errors \",\n        \"alert_rule.frequency\": 300\n      }\n    },\n    {\n      \"id\": \"234\",\n      \"ruleId\": \"id234\",\n      \"runId\": \"654\",\n      \"updatedAt\": \"2026-06-09T12:00:00.055Z\",\n      \"status\": \"unknown\",\n      \"message\": \"Error during flow execution\",\n      \"attributes\": {\n        \"alert_rule.name\": \"Apache error\",\n        \"alert_rule.frequency\": 300\n      }\n    },\n    {\n      \"id\": \"345\",\n      \"ruleId\": \"id345\",\n      \"runId\": \"765\",\n      \"updatedAt\": \"2026-06-09T12:00:00.053Z\",\n      \"status\": \"ok\",\n      \"message\": \"Event generated with status: Ok\",\n      \"attributes\": {\n        \"alert_rule.name\": \"Test\",\n        \"alert_rule.frequency\": 300\n      }\n    },\n    {\n      \"id\": \"456\",\n      \"ruleId\": \"id456\",\n      \"runId\": \"876\",\n      \"updatedAt\": \"2026-06-09T12:00:00.049Z\",\n      \"status\": \"ok\",\n      \"message\": \"Event generated with status: Ok\",\n      \"attributes\": {\n        \"alert_rule.name\": \"MySQL slow queries\",\n        \"alert_rule.frequency\": 300\n      }\n    },\n    {\n      \"id\": \"567\",\n      \"ruleId\": \"id567\",\n      \"runId\": \"987\",\n      \"updatedAt\": \"2026-06-09T12:00:00.037Z\",\n      \"status\": \"ok\",\n      \"message\": \"Event generated with status: Ok\",\n      \"attributes\": {\n        \"alert_rule.name\": \"Watchdog\",\n        \"alert_rule.frequency\": 300\n      }\n    }\n  ],\n  \"meta\": {\n    \"total\": 5,\n    \"page\": 1,\n    \"limit\": 10,\n    \"first\": \"https://api.euwest1.obs.mycentreon.com/orgs/mbe-org/alerts/events?sortBy=%7B%22updated_at%22%3A%22DESC%22%7D&search=&status=%5B%5D&page=1&limit=10\",\n    \"last\": \"https://api.euwest1.obs.mycentreon.com/orgs/mbe-org/alerts/events?sortBy=%7B%22updated_at%22%3A%22DESC%22%7D&search=&status=%5B%5D&page=1&limit=10\"\n  }\n}",
+          "latency": 0,
+          "statusCode": 200,
+          "label": "Default response",
+          "headers": [
+            {
+              "key": "access-control-allow-headers",
+              "value": "Content-Type, Origin, Accept, Authorization, Content-Length, X-Requested-With"
+            },
+            {
+              "key": "access-control-allow-methods",
+              "value": "GET,POST,PUT,PATCH,DELETE,HEAD,OPTIONS"
+            },
+            {
+              "key": "access-control-allow-origin",
+              "value": "*"
+            },
+            {
+              "key": "content-security-policy",
+              "value": "default-src 'none'"
+            },
+            {
+              "key": "content-type",
+              "value": "text/html; charset=utf-8"
+            },
+            {
+              "key": "x-content-type-options",
+              "value": "nosniff"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [
+            {
+              "target": "header",
+              "modifier": "User-Agent",
+              "value": "Centreon-Plugin-CLM/1.0",
+              "invert": false,
+              "operator": "equals"
+            },
+            {
+              "target": "header",
+              "modifier": "X-Api-Key",
+              "value": "token",
+              "invert": false,
+              "operator": "equals"
+            }
+          ],
+          "rulesOperator": "AND",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": false,
+          "crudKey": "id",
+          "callbacks": []
+        },
+        {
+          "uuid": "76388809-a08d-4548-b46a-249cd1f90921",
+          "body": "{\"message\": \"Missing or unexpected User-Agent or X-Api-Key header\"}",
+          "latency": 0,
+          "statusCode": 403,
+          "label": "missing or unexpected User-Agent or X-Api-Key",
+          "headers": [
+            {
+              "key": "content-type",
+              "value": "application/json"
+            }
+          ],
+          "bodyType": "INLINE",
+          "filePath": "",
+          "databucketID": "",
+          "sendFileAsBody": false,
+          "rules": [],
+          "rulesOperator": "OR",
+          "disableTemplating": false,
+          "fallbackTo404": false,
+          "default": true,
           "crudKey": "id",
           "callbacks": []
         }
