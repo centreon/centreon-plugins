@@ -31,18 +31,7 @@ use centreon::plugins::constants qw(:counters :values);
 sub custom_status_output {
     my ($self, %options) = @_;
 
-    return 'state : ' . $self->{result_values}->{state}
-        . ' [tags: ' . ($self->{result_values}->{tags} // '') . ']';
-}
-
-sub custom_cpu_calc {
-    my ($self, %options) = @_;
-
-    my $delta_cpu_total = $options{new_datas}->{$self->{instance} . '_cpu_total_usage'} - $options{old_datas}->{$self->{instance} . '_cpu_total_usage'};
-    $self->{result_values}->{prct_cpu} = (($delta_cpu_total)  * 100);
-    $self->{result_values}->{display} = $options{new_datas}->{$self->{instance} . '_display'};
-
-    return 0;
+    return 'state : ' . $self->{result_values}->{state};
 }
 
 sub custom_memory_perfdata {
@@ -213,19 +202,17 @@ sub set_counters {
 
     $self->{maps_counters}->{nodes} = [
         { label => 'node-status', type => COUNTER_KIND_TEXT, set => {
-                key_values => [ { name => 'state' }, { name => 'name' }, { name => 'tags' } ],
+                # nodes have no tags: a 'tags' key value is never defined and would skip the counter
+                key_values => [ { name => 'state' }, { name => 'name' } ],
                 closure_custom_output => $self->can('custom_status_output'),
                 closure_custom_threshold_check => \&catalog_status_threshold_ng
             }
         },
         { label => 'cpu', type => COUNTER_KIND_METRIC, nlabel => 'node.cpu.utilization.percentage', set => {
-                key_values => [ { name => 'cpu_total_usage', diff => 1 }, { name => 'cpu_number' }, { name => 'display' } ],
+                key_values => [ { name => 'cpu_usage' }, { name => 'cpu_number' }, { name => 'display' } ],
                 output_template => 'cpu usage: %.2f %%',
-                closure_custom_calc => $self->can('custom_cpu_calc'),
-                output_use => 'prct_cpu', threshold_use => 'prct_cpu',
                 perfdatas => [
-                    { value => 'prct_cpu', template => '%.2f',
-                      unit => '%', min => 0, max => 100, label_extra_instance => 1, instance_use => 'display' }
+                    { template => '%.2f', unit => '%', min => 0, max => 100, label_extra_instance => 1, instance_use => 'display' }
                 ]
             }
         },
@@ -305,7 +292,8 @@ sub manage_selection {
             display => defined($self->{option_results}->{use_name}) ? $name : $node_id,
             name => $name,
             state => $result->{$node_id}->{State},
-            cpu_total_usage => $result->{$node_id}->{Stats}->{cpu},
+            # 'cpu' is the current usage (0..1) of the node, not a counter
+            cpu_usage => defined($result->{$node_id}->{Stats}->{cpu}) ? $result->{$node_id}->{Stats}->{cpu} * 100 : undef,
             cpu_number => $result->{$node_id}->{Stats}->{cpuinfo}->{cpus},
             memory_usage => $result->{$node_id}->{Stats}->{memory}->{used},
             memory_total => $result->{$node_id}->{Stats}->{memory}->{total},
@@ -360,11 +348,11 @@ Filter by node name (can be a regexp). Option C<--filter-name> is a deprecated a
 
 =item B<--warning-cpu>
 
-Threshold in percentage.
+Threshold for the current CPU usage of the node in percentage.
 
 =item B<--critical-cpu>
 
-Threshold in percentage.
+Threshold for the current CPU usage of the node in percentage.
 
 =item B<--warning-fs>
 

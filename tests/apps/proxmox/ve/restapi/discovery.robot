@@ -38,7 +38,7 @@ Discovery ${tc}
     ...    --
     ...    1
     ...    ${EMPTY}
-    ...    "discovered_items":5
+    ...    "discovered_items":2
     ...    2
     ...    --resource-type=vm
     ...    .*"ip_addresses":\\\\["10.0.0.2","127.0.0.1"\\\\].*"os_info_name":"Linux".*"tags":"centreon;prod"

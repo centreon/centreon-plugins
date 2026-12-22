@@ -34,15 +34,6 @@ sub custom_status_output {
     return 'state : ' . $self->{result_values}->{state};
 }
 
-sub custom_cpu_calc {
-    my ($self, %options) = @_;
-
-    my $delta_cpu_total = $options{new_datas}->{$self->{instance} . '_cpu_total_usage'} - $options{old_datas}->{$self->{instance} . '_cpu_total_usage'};
-    $self->{result_values}->{prct_cpu} = $delta_cpu_total  * 100;
-    $self->{result_values}->{display} = $options{new_datas}->{$self->{instance} . '_display'};
-    return 0;
-}
-
 sub custom_memory_perfdata {
     my ($self, %options) = @_;
 
@@ -167,12 +158,10 @@ sub set_counters {
             }
         },
         { label => 'cpu', type => COUNTER_KIND_METRIC, nlabel => 'vm.cpu.utilization.percentage', set => {
-                key_values => [ { name => 'cpu_total_usage', diff => 1 }, { name => 'cpu_number' }, { name => 'display' } ],
+                key_values => [ { name => 'cpu_usage' }, { name => 'cpu_number' }, { name => 'display' } ],
                 output_template => 'cpu usage: %.2f %%',
-                closure_custom_calc => $self->can('custom_cpu_calc'),
-                output_use => 'prct_cpu', threshold_use => 'prct_cpu',
                 perfdatas => [
-                    { value => 'prct_cpu', template => '%.2f', unit => '%', min => 0, max => 100, label_extra_instance => 1, instance_use => 'display' }
+                    { template => '%.2f', unit => '%', min => 0, max => 100, label_extra_instance => 1, instance_use => 'display' }
                 ]
             }
         },
@@ -288,7 +277,8 @@ sub manage_selection {
             tags  => $result->{$vm_id}->{Tags},
             read_io => $result->{$vm_id}->{Stats}->{diskread},
             write_io => $result->{$vm_id}->{Stats}->{diskwrite},
-            cpu_total_usage => $result->{$vm_id}->{Stats}->{cpu},
+            # 'cpu' is the current usage (0..1) of the vCPUs of the VM, not a counter
+            cpu_usage => defined($result->{$vm_id}->{Stats}->{cpu}) ? $result->{$vm_id}->{Stats}->{cpu} * 100 : undef,
             cpu_number => $result->{$vm_id}->{Stats}->{cpus},
             memory_usage => $result->{$vm_id}->{Stats}->{mem},
             memory_total => $result->{$vm_id}->{Stats}->{maxmem},
@@ -366,11 +356,11 @@ Exclude virtual machine running on specified node name (can be a regexp).
 
 =item B<--warning-cpu>
 
-Threshold in percentage.
+Threshold for the current CPU usage of the virtual machine in percentage.
 
 =item B<--critical-cpu>
 
-Threshold in percentage.
+Threshold for the current CPU usage of the virtual machine in percentage.
 
 =item B<--warning-memory>
 

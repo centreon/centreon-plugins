@@ -92,6 +92,33 @@
                         {
                             "target": "query",
                             "modifier": "type",
+                            "value": "vm",
+                            "invert": false,
+                            "operator": "equals"
+                        }
+                    ],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": true,
+                    "crudKey": "id",
+                    "callbacks": []
+                },
+                {
+                    "uuid": "4d624d4d-98e8-472d-a850-87810e492cfa",
+                    "body": "{\n  \"data\": [\n    {\n      \"id\": \"node/centreon01-pm03\",\n      \"type\": \"node\",\n      \"node\": \"centreon01-pm03\",\n      \"status\": \"online\",\n      \"cpu\": 0.0282,\n      \"maxcpu\": 8,\n      \"mem\": 8589934592,\n      \"maxmem\": 34359738368,\n      \"disk\": 10737418240,\n      \"maxdisk\": 107374182400,\n      \"uptime\": 57206,\n      \"level\": \"\"\n    },\n    {\n      \"id\": \"node/centreon02-pm04\",\n      \"type\": \"node\",\n      \"node\": \"centreon02-pm04\",\n      \"status\": \"online\",\n      \"cpu\": 0.6315,\n      \"maxcpu\": 16,\n      \"mem\": 51539607552,\n      \"maxmem\": 68719476736,\n      \"disk\": 42949672960,\n      \"maxdisk\": 107374182400,\n      \"uptime\": 57629,\n      \"level\": \"\"\n    }\n  ]\n}",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [
+                        {
+                            "target": "query",
+                            "modifier": "type",
                             "value": "node",
                             "invert": false,
                             "operator": "equals"
@@ -427,7 +454,7 @@
             "responses": [
                 {
                     "uuid": "1a7cfe5c-0928-4405-983f-6d36d5543b7e",
-                    "body": "{\n  \"data\": {\n    \"pid\": 1234,\n    \"status\": \"running\",\n    \"name\": \"CENTREON01\",\n    \"cpu\": 0.05,\n    \"mem\": 524288,\n    \"maxmem\": 1048576,\n    \"uptime\": 3600,\n    \"disk\": 10737418240,\n    \"diskread\": 1048576,\n    \"diskwrite\": 524288,\n    \"netin\": 123456,\n    \"netout\": 654321,\n    \"id\": 100000,\n    \"node\": \"centreon01-pm03\"\n  }\n}",
+                    "body": "{\n  \"data\": {\n    \"pid\": 1234,\n    \"status\": \"running\",\n    \"name\": \"CENTREON01\",\n    \"cpu\": 0.5474,\n    \"cpus\": 2,\n    \"mem\": 524288,\n    \"maxmem\": 1048576,\n    \"uptime\": 3600,\n    \"disk\": 10737418240,\n    \"diskread\": 1048576,\n    \"diskwrite\": 524288,\n    \"netin\": 123456,\n    \"netout\": 654321,\n    \"id\": 100000,\n    \"node\": \"centreon01-pm03\"\n  }\n}",
                     "latency": 0,
                     "statusCode": 200,
                     "label": "",
@@ -471,7 +498,7 @@
                 },
                 {
                     "uuid": "e72f6cd0-61c2-400b-9eea-c4eb38715607",
-                    "body": "{\n  \"data\": {\n    \"pid\": 1234,\n    \"status\": \"running\",\n    \"name\": \"CENTREON02\",\n    \"cpu\": 0.05,\n    \"mem\": 524288,\n    \"maxmem\": 1048576,\n    \"uptime\": 3600,\n    \"disk\": 10737418240,\n    \"diskread\": 1048576,\n    \"diskwrite\": 524288,\n    \"netin\": 123456,\n    \"netout\": 654321,\n    \"id\": 100001,\n    \"node\": \"centreon01-pm03\"\n  }\n}",
+                    "body": "{\n  \"data\": {\n    \"pid\": 1234,\n    \"status\": \"running\",\n    \"name\": \"CENTREON02\",\n    \"cpu\": 0.05,\n    \"cpus\": 1,\n    \"mem\": 524288,\n    \"maxmem\": 1048576,\n    \"uptime\": 3600,\n    \"disk\": 10737418240,\n    \"diskread\": 1048576,\n    \"diskwrite\": 524288,\n    \"netin\": 123456,\n    \"netout\": 654321,\n    \"id\": 100001,\n    \"node\": \"centreon01-pm03\"\n  }\n}",
                     "latency": 0,
                     "statusCode": 200,
                     "label": "",
@@ -507,14 +534,14 @@
                     "sendFileAsBody": false,
                     "rules": [
                         {
-                            "target": "query",
+                            "target": "params",
                             "modifier": "nodeId",
                             "value": "centreon01-pm03",
                             "invert": false,
                             "operator": "equals"
                         },
                         {
-                            "target": "query",
+                            "target": "params",
                             "modifier": "vmId",
                             "value": "100001",
                             "invert": false,
@@ -530,7 +557,7 @@
                 },
                 {
                     "uuid": "18b74299-3738-411a-b9be-19f7d9131b12",
-                    "body": "{\n  \"data\": {\n    \"pid\": 1234,\n    \"status\": \"running\",\n    \"name\": \"CENTREON03\",\n    \"cpu\": 0.05,\n    \"mem\": 524288,\n    \"maxmem\": 1048576,\n    \"uptime\": 3600,\n    \"disk\": 10737418240,\n    \"diskread\": 1048576,\n    \"diskwrite\": 524288,\n    \"netin\": 123456,\n    \"netout\": 654321,\n    \"id\": 100002,\n    \"node\": \"centreon01-pm03\"\n  }\n}",
+                    "body": "{\n  \"data\": {\n    \"pid\": 1234,\n    \"status\": \"running\",\n    \"name\": \"CENTREON03\",\n    \"cpu\": 0.05,\n    \"cpus\": 16,\n    \"mem\": 524288,\n    \"maxmem\": 1048576,\n    \"uptime\": 3600,\n    \"disk\": 10737418240,\n    \"diskread\": 1048576,\n    \"diskwrite\": 524288,\n    \"netin\": 123456,\n    \"netout\": 654321,\n    \"id\": 100002,\n    \"node\": \"centreon01-pm03\"\n  }\n}",
                     "latency": 0,
                     "statusCode": 200,
                     "label": "",
@@ -564,7 +591,7 @@
                 },
                 {
                     "uuid": "c3552b1e-5af4-4315-b71a-404f5c557d78",
-                    "body": "{\n  \"data\": {\n    \"pid\": 1234,\n    \"status\": \"running\",\n    \"name\": \"CENTREON04\",\n    \"cpu\": 0.05,\n    \"mem\": 524288,\n    \"maxmem\": 1048576,\n    \"uptime\": 3600,\n    \"disk\": 10737418240,\n    \"diskread\": 1048576,\n    \"diskwrite\": 524288,\n    \"netin\": 123456,\n    \"netout\": 654321,\n    \"id\": 100003,\n    \"node\": \"centreon02-pm04\"\n  }\n}",
+                    "body": "{\n  \"data\": {\n    \"pid\": 1234,\n    \"status\": \"running\",\n    \"name\": \"CENTREON04\",\n    \"cpu\": 0.05,\n    \"cpus\": 16,\n    \"mem\": 524288,\n    \"maxmem\": 1048576,\n    \"uptime\": 3600,\n    \"disk\": 10737418240,\n    \"diskread\": 1048576,\n    \"diskwrite\": 524288,\n    \"netin\": 123456,\n    \"netout\": 654321,\n    \"id\": 100003,\n    \"node\": \"centreon02-pm04\"\n  }\n}",
                     "latency": 0,
                     "statusCode": 200,
                     "label": "",
@@ -598,7 +625,7 @@
                 },
                 {
                     "uuid": "c09513c2-11af-4f3d-8093-dc2d708080cf",
-                    "body": "{\n  \"data\": {\n    \"pid\": 1234,\n    \"status\": \"running\",\n    \"name\": \"CENTREON05\",\n    \"cpu\": 0.05,\n    \"mem\": 524288,\n    \"maxmem\": 1048576,\n    \"uptime\": 3600,\n    \"disk\": 10737418240,\n    \"diskread\": 1048576,\n    \"diskwrite\": 524288,\n    \"netin\": 123456,\n    \"netout\": 654321,\n    \"id\": 100004,\n    \"node\": \"centreon02-pm04\"\n  }\n}",
+                    "body": "{\n  \"data\": {\n    \"pid\": 1234,\n    \"status\": \"running\",\n    \"name\": \"CENTREON05\",\n    \"cpu\": 0.05,\n    \"cpus\": 4,\n    \"mem\": 524288,\n    \"maxmem\": 1048576,\n    \"uptime\": 3600,\n    \"disk\": 10737418240,\n    \"diskread\": 1048576,\n    \"diskwrite\": 524288,\n    \"netin\": 123456,\n    \"netout\": 654321,\n    \"id\": 100004,\n    \"node\": \"centreon02-pm04\"\n  }\n}",
                     "latency": 0,
                     "statusCode": 200,
                     "label": "",
@@ -624,6 +651,64 @@
                         }
                     ],
                     "rulesOperator": "AND",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": false,
+                    "crudKey": "id",
+                    "callbacks": []
+                }
+            ],
+            "responseMode": null,
+            "streamingMode": null,
+            "streamingInterval": 0
+        },
+        {
+            "uuid": "3c998fbc-7166-47fc-a4c6-bc4582466e63",
+            "type": "http",
+            "documentation": "",
+            "method": "get",
+            "endpoint": "api2/json/nodes/:nodeId/status",
+            "responses": [
+                {
+                    "uuid": "08a410b8-c1e4-4f2f-8e8f-49e60f9cebe6",
+                    "body": "{\n  \"data\": {\n    \"cpu\": 0.0282,\n    \"cpuinfo\": {\n      \"cpus\": 8,\n      \"cores\": 4,\n      \"sockets\": 1,\n      \"model\": \"XxXxX CPU\",\n      \"mhz\": \"2400.000\",\n      \"hvm\": \"1\",\n      \"user_hz\": 100\n    },\n    \"memory\": {\n      \"total\": 34359738368,\n      \"used\": 8589934592,\n      \"free\": 25769803776\n    },\n    \"swap\": {\n      \"total\": 8589934592,\n      \"used\": 1073741824,\n      \"free\": 7516192768\n    },\n    \"rootfs\": {\n      \"total\": 107374182400,\n      \"used\": 10737418240,\n      \"avail\": 96636764160,\n      \"free\": 96636764160\n    },\n    \"uptime\": 57206,\n    \"loadavg\": [\n      \"0.25\",\n      \"0.30\",\n      \"0.28\"\n    ],\n    \"wait\": 0.001,\n    \"kversion\": \"Linux XX\",\n    \"pveversion\": \"pve-manager/YY\"\n  }\n}",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [],
+                    "rulesOperator": "OR",
+                    "disableTemplating": false,
+                    "fallbackTo404": false,
+                    "default": true,
+                    "crudKey": "id",
+                    "callbacks": []
+                },
+                {
+                    "uuid": "9d91edaf-f157-4ee5-941d-9328902f1e62",
+                    "body": "{\n  \"data\": {\n    \"cpu\": 0.6315,\n    \"cpuinfo\": {\n      \"cpus\": 16,\n      \"cores\": 8,\n      \"sockets\": 1,\n      \"model\": \"XxXxX CPU\",\n      \"mhz\": \"2400.000\",\n      \"hvm\": \"1\",\n      \"user_hz\": 100\n    },\n    \"memory\": {\n      \"total\": 68719476736,\n      \"used\": 51539607552,\n      \"free\": 17179869184\n    },\n    \"swap\": {\n      \"total\": 0,\n      \"used\": 0,\n      \"free\": 0\n    },\n    \"rootfs\": {\n      \"total\": 107374182400,\n      \"used\": 42949672960,\n      \"avail\": 64424509440,\n      \"free\": 64424509440\n    },\n    \"uptime\": 57629,\n    \"loadavg\": [\n      \"9.80\",\n      \"10.10\",\n      \"9.95\"\n    ],\n    \"wait\": 0.002,\n    \"kversion\": \"Linux XX\",\n    \"pveversion\": \"pve-manager/YY\"\n  }\n}",
+                    "latency": 0,
+                    "statusCode": 200,
+                    "label": "",
+                    "headers": [],
+                    "bodyType": "INLINE",
+                    "filePath": "",
+                    "databucketID": "",
+                    "sendFileAsBody": false,
+                    "rules": [
+                        {
+                            "target": "params",
+                            "modifier": "nodeId",
+                            "value": "centreon02-pm04",
+                            "invert": false,
+                            "operator": "equals"
+                        }
+                    ],
+                    "rulesOperator": "OR",
                     "disableTemplating": false,
                     "fallbackTo404": false,
                     "default": false,
@@ -664,6 +749,10 @@
         {
             "type": "route",
             "uuid": "c70cbf3a-078d-4c6f-a8ed-028dd160e2a8"
+        },
+        {
+            "type": "route",
+            "uuid": "3c998fbc-7166-47fc-a4c6-bc4582466e63"
         }
     ],
     "proxyMode": false,
