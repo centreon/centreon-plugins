@@ -99,6 +99,43 @@ pub enum Error {
     ))]
     FailedToConnectToHost { url: String, os: String },
 
+    #[snafu(display(
+        "Timeout: no response from {}. Check the hostname, the port, the SNMPv3 security level and the context name",
+        url
+    ))]
+    NoResponse { url: String },
+
+    #[snafu(display(
+        "The agent answered with the error {} on the variable {}",
+        status,
+        index
+    ))]
+    SnmpErrorStatus { status: String, index: u32 },
+
+    #[snafu(display(
+        "The agent holds none of the requested OIDs ({}). Note that SNMP v1 cannot carry 64-bit counters",
+        names
+    ))]
+    NoSuchName { names: String },
+
+    #[snafu(display("Unsupported SNMP version '{}' (supported: 1, 2c, 3)", version))]
+    UnsupportedSnmpVersion { version: String },
+
+    #[snafu(display("SNMPv3: {}", message))]
+    UsmUsage { message: String },
+
+    #[snafu(display("SNMPv3: unsupported {} (supported: {})", what, supported))]
+    UsmUnsupported {
+        what: String,
+        supported: &'static str,
+    },
+
+    #[snafu(display("SNMPv3: the agent rejected the request: {}", reason))]
+    UsmReport { reason: String },
+
+    #[snafu(display("SNMPv3: {}", reason))]
+    UsmFailure { reason: String },
+
     #[snafu(transparent)]
     Io { source: io::Error },
     #[snafu(transparent)]
