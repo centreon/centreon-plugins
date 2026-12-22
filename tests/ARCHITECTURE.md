@@ -31,6 +31,7 @@ The two test families of the repository, their layout, their mocks and what the 
 
 - A case that tests a filter sent to the API proves something only if the mock answers the filtered request differently (a Mockoon rule on the query parameter or the body). Otherwise it passes whatever the plugin sends.
 - Committed test data is anonymized: host names, addresses, serial numbers, identifiers, tokens, customer names.
+- Anonymized values are neutral placeholders that look like no real value: `ABCDE`, `1234`, `abcdef00-0000-0000-0000-000000000001`. Addresses come from the documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`), AS numbers from `64496` to `64511`, domains from `example.com`.
 - A literal base64 credential in a test is flagged by gitleaks: check it by decoding instead.
 
 ## State between cases
@@ -47,5 +48,14 @@ The two test families of the repository, their layout, their mocks and what the 
 
 - [`.github/scripts/test-plugins.py`](../.github/scripts/test-plugins.py) installs each changed package and runs `robot --exclude notauto` on the `tests/` folders matching the paths of its `files`, against the packaged plugin, not `src/`.
 - A package without matching tests falls back to `--help` on each mode, which only checks the exit code. A green CI then proves nothing about the mode.
+- The packages are installed and tested on each distribution of the `test-plugins` matrix of [`plugins.yml`](../.github/workflows/plugins.yml). A distribution set to `skip_robot_tests` there gets the `--help` fallback only: its Robot tests run only when someone runs them by hand.
 - A file missing from `files` works from `src/` and fails only in the package: run the tests on the packaged plugin before a PR when possible.
 - A changed output message breaks the tests expecting the old text: update them in the same PR.
+
+## Tests on the package
+
+To run the Robot tests on a package by hand, do what `test-plugins.py` does:
+
+1. Build the package for the distribution ([packaging](../packaging/ARCHITECTURE.md#build)).
+2. In the testing image of that distribution ([`.github/docker/testing/`](../.github/docker/testing/)), install the package, start snmpsim for SNMP cases, then run `robot --exclude notauto --variable CENTREON_PLUGINS:/usr/lib/centreon/plugins/<plugin_name> tests/<plugin path>/`, where `<plugin_name>` is the `plugin_name` value of the plugin's `pkg.json`.
+3. Check in `output.xml` that the commands ran `/usr/lib/centreon/plugins/<plugin_name>`, not `src/centreon_plugins.pl`.
