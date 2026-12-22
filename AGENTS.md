@@ -17,7 +17,7 @@ On conflict, follow the higher one and flag it. Safety rules (no force push, no 
 
 A change is done when:
 
-- its commits pass the pre-commit hooks (enabled below);
+- its commits pass the pre-commit hooks (enabled below), which `.githooks/pre-commit </dev/null` runs on the staged changes before a commit;
 - the tests that [tests/ARCHITECTURE.md](tests/ARCHITECTURE.md#suites) requires for it exist and pass from `src/`:
   - a mode: `robot --exclude notauto tests/<plugin path>/`. SNMP cases need snmpsim running, see [tests/README.md](tests/README.md);
   - the framework (`src/centreon/plugins/`): `yath -L test ./tests`;
