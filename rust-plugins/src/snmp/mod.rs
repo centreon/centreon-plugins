@@ -696,12 +696,11 @@ fn udp_exchange(target: &str, payload: &[u8]) -> Result<std::io::Result<Vec<u8>>
             expected: payload.len(),
         });
     }
-    let mut buf = vec![0u8; UDP_BUFFER_SIZE];
+    let mut buf = [0u8; UDP_BUFFER_SIZE];
     info!("waiting to receive data from {:?}", socket.peer_addr());
     Ok(socket.recv(&mut buf).map(|received| {
         info!("Received {} bytes", received);
-        buf.truncate(received);
-        buf
+        buf[..received].to_vec()
     }))
 }
 
