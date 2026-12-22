@@ -41,8 +41,12 @@
 //! parameters, then writes the digest in their place: the placeholder has the length of the
 //! digest, so the encoding, and every length prefix in it, is unchanged.
 
+use super::Transport;
 use crate::generic::error::{
-    Error::{InvalidSnmpPduDecode, UsmFailure, UsmReport, UsmUnsupported, UsmUsage},
+    Error::{
+        EmptyResponse, FailedToConnectToHost, InvalidSnmpPduDecode, NoResponse, UsmFailure,
+        UsmReport, UsmUnsupported, UsmUsage,
+    },
     Result,
 };
 use hmac::{Hmac, KeyInit, Mac};
@@ -713,7 +717,6 @@ fn other_report_reason(oid: &str) -> String {
 
 /// A message received from the agent, authenticated and decrypted.
 struct Received {
-    message_id: i32,
     engine: EngineParams,
     authenticated: bool,
     encrypted: bool,
@@ -820,17 +823,16 @@ impl V3Session {
         }
     }
 
-    /// Sends `pdu` and returns the PDU of the response.
-    ///
-    /// `exchange` sends a datagram to the agent and returns the datagram it answers.
+    /// Sends `pdu` to the agent at `target` and returns the PDU of the response.
     ///
     /// # Errors
     /// Returns an error when the agent does not answer, rejects the request with a report, or
     /// sends a response that fails the authentication or decryption.
-    pub fn request(
+    pub(crate) fn request(
         &mut self,
         pdu: Pdus,
-        exchange: &mut dyn FnMut(&[u8]) -> Result<Vec<u8>>,
+        transport: &mut dyn Transport,
+        target: &str,
     ) -> Result<Pdus> {
         if self.engine.is_none() {
             match self.user.security_engine_id.clone() {
@@ -840,7 +842,7 @@ impl V3Session {
                     boots: 0,
                     time: 0,
                 }),
-                None => self.discover(exchange)?,
+                None => self.discover(transport, target)?,
             }
         }
         let mut time_synchronized = false;
@@ -848,12 +850,8 @@ impl V3Session {
             let message_id = self.next_message_id();
             let engine = self.current_engine();
             let encoded = self.build_message(message_id, &engine, pdu.clone())?;
-            let received = self.open_message(&exchange(&encoded)?)?;
-            if received.message_id != message_id {
-                return Err(UsmFailure {
-                    reason: "the response does not match the request (message ID)".to_string(),
-                });
-            }
+            let (raw, message) = exchange(transport, target, &encoded, message_id)?;
+            let received = self.open_message(&raw, message)?;
             let Pdus::Report(report) = &received.pdu else {
                 // RFC 3412 §7.2: the response has the security level of the request
                 let level = self.user.level();
@@ -911,7 +909,7 @@ impl V3Session {
     /// Discovers the authoritative engine (RFC 3414 §4): an unauthenticated request with an
     /// empty engine ID and user name is answered by a report that carries the engine ID, and in
     /// practice its boots and time too.
-    fn discover(&mut self, exchange: &mut dyn FnMut(&[u8]) -> Result<Vec<u8>>) -> Result<()> {
+    fn discover(&mut self, transport: &mut dyn Transport, target: &str) -> Result<()> {
         let message_id = self.next_message_id();
         let probe = Pdus::GetRequest(GetRequest(Pdu {
             request_id: message_id,
@@ -939,8 +937,7 @@ impl V3Session {
             ScopedPduData::CleartextPdu(scoped),
         )?
         .0;
-        let raw = exchange(&encoded)?;
-        let message = decode_message(&raw)?;
+        let (_, message) = exchange(transport, target, &encoded, message_id)?;
         let engine = engine_of(&message)?;
         if engine.id.is_empty() {
             return Err(UsmFailure {
@@ -1017,8 +1014,7 @@ impl V3Session {
     }
 
     /// Checks the digest of a received message and decrypts its scoped PDU.
-    fn open_message(&self, raw: &[u8]) -> Result<Received> {
-        let message = decode_message(raw)?;
+    fn open_message(&self, raw: &[u8], message: Message) -> Result<Received> {
         let flags = message.global_data.flags.first().copied().unwrap_or(0);
         let security: USMSecurityParameters = message
             .decode_security_parameters(rasn::Codec::Ber)
@@ -1088,12 +1084,48 @@ impl V3Session {
             }
         };
         Ok(Received {
-            message_id: i32::try_from(&message.global_data.message_id).unwrap_or(-1),
             engine,
             authenticated,
             encrypted,
             pdu: scoped.data,
         })
+    }
+}
+
+/// Sends `payload` and returns the response, raw and decoded: the first datagram that carries
+/// the message ID `message_id`. A datagram that answers another request, late or sent twice by
+/// the agent, is ignored. An agent that rejects the credentials or the context often drops the
+/// request instead of answering with a report, so a timeout is told as such.
+fn exchange(
+    transport: &mut dyn Transport,
+    target: &str,
+    payload: &[u8],
+    message_id: i32,
+) -> Result<(Vec<u8>, Message)> {
+    use std::io::ErrorKind;
+
+    transport.send(payload)?;
+    loop {
+        let raw = match transport.receive() {
+            Ok(raw) if raw.is_empty() => return Err(EmptyResponse {}),
+            Ok(raw) => raw,
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                return Err(NoResponse {
+                    url: target.to_string(),
+                });
+            }
+            Err(e) => {
+                return Err(FailedToConnectToHost {
+                    url: target.to_string(),
+                    os: e.to_string(),
+                });
+            }
+        };
+        let message = decode_message(&raw)?;
+        if i32::try_from(&message.global_data.message_id) == Ok(message_id) {
+            return Ok((raw, message));
+        }
+        trace!("ignoring a datagram that answers another request");
     }
 }
 
@@ -1154,6 +1186,54 @@ fn engine_of(message: &Message) -> Result<EngineParams> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::VecDeque;
+
+    const TARGET: &str = "test:161";
+
+    /// A transport whose agent answers each datagram with `answer`, once or twice.
+    struct Replies<F> {
+        answer: F,
+        twice: bool,
+        pending: VecDeque<Vec<u8>>,
+    }
+
+    /// A transport whose agent never answers.
+    struct Silent;
+
+    impl Transport for Silent {
+        fn send(&mut self, _payload: &[u8]) -> Result<()> {
+            Ok(())
+        }
+
+        fn receive(&mut self) -> std::io::Result<Vec<u8>> {
+            Err(std::io::ErrorKind::WouldBlock.into())
+        }
+    }
+
+    fn replies<F: FnMut(&[u8]) -> Result<Vec<u8>>>(answer: F) -> Replies<F> {
+        Replies {
+            answer,
+            twice: false,
+            pending: VecDeque::new(),
+        }
+    }
+
+    impl<F: FnMut(&[u8]) -> Result<Vec<u8>>> Transport for Replies<F> {
+        fn send(&mut self, payload: &[u8]) -> Result<()> {
+            let answer = (self.answer)(payload)?;
+            if self.twice {
+                self.pending.push_back(answer.clone());
+            }
+            self.pending.push_back(answer);
+            Ok(())
+        }
+
+        fn receive(&mut self) -> std::io::Result<Vec<u8>> {
+            self.pending
+                .pop_front()
+                .ok_or_else(|| std::io::ErrorKind::WouldBlock.into())
+        }
+    }
 
     /// Engine ID of the RFC 3414 §A.3 test vectors.
     const RFC_ENGINE_ID: [u8; 12] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2];
@@ -1427,7 +1507,7 @@ mod tests {
             if request.id.is_empty() {
                 return self.report(message_id, &agent, "1.3.6.1.6.3.15.1.1.4.0", false);
             }
-            let received = self.session.open_message(raw)?;
+            let received = self.session.open_message(raw, message)?;
             if self.time_window && request.boots == 0 {
                 return self.report(message_id, &agent, "1.3.6.1.6.3.15.1.1.2.0", true);
             }
@@ -1515,7 +1595,7 @@ mod tests {
             let mut agent = fake_agent(&user, false);
             let mut session = V3Session::new(user);
             let response = session
-                .request(get_request(), &mut |raw| agent.answer(raw))
+                .request(get_request(), &mut replies(|raw| agent.answer(raw)), TARGET)
                 .unwrap();
             assert!(
                 matches!(response, Pdus::Response(rasn_snmp::v2::Response(ref pdu)) if pdu.request_id == 42),
@@ -1528,6 +1608,31 @@ mod tests {
     }
 
     #[test]
+    fn an_answer_sent_twice_is_ignored_the_second_time() {
+        let user = UsmUser::from_options(&with_auth(options("u"), "SHA")).unwrap();
+        let mut agent = fake_agent(&user, false);
+        let mut session = V3Session::new(user);
+        let mut transport = replies(|raw| agent.answer(raw));
+        transport.twice = true;
+        // the second copy of the discovery report comes before the response to the request
+        let response = session
+            .request(get_request(), &mut transport, TARGET)
+            .unwrap();
+        assert!(matches!(response, Pdus::Response(_)), "got {:?}", response);
+    }
+
+    #[test]
+    fn a_silent_agent_is_a_timeout() {
+        let user = UsmUser::from_options(&options("u")).unwrap();
+        let mut session = V3Session::new(user);
+        let error = session
+            .request(get_request(), &mut Silent, TARGET)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("Timeout"), "got: {}", error);
+    }
+
+    #[test]
     fn a_known_engine_id_skips_the_discovery_and_synchronizes_the_time() {
         let mut options = with_priv(with_auth(options("u"), "SHA256"), "AES");
         options.security_engine_id = Some(hex(&RFC_ENGINE_ID));
@@ -1535,7 +1640,7 @@ mod tests {
         let mut agent = fake_agent(&user, true);
         let mut session = V3Session::new(user);
         let response = session
-            .request(get_request(), &mut |raw| agent.answer(raw))
+            .request(get_request(), &mut replies(|raw| agent.answer(raw)), TARGET)
             .unwrap();
         assert!(matches!(response, Pdus::Response(_)), "got {:?}", response);
         assert_eq!(agent.requests, 2, "out-of-time request then request");
@@ -1550,7 +1655,7 @@ mod tests {
         agent.cleartext = true;
         let mut session = V3Session::new(user);
         let error = session
-            .request(get_request(), &mut |raw| agent.answer(raw))
+            .request(get_request(), &mut replies(|raw| agent.answer(raw)), TARGET)
             .unwrap_err()
             .to_string();
         assert!(error.contains("unencrypted response"), "got: {}", error);
@@ -1565,16 +1670,20 @@ mod tests {
         let mut session = V3Session::new(UsmUser::from_options(&wrong).unwrap());
         // The agent of this test cannot check the digest: it rejects the request on its own
         let error = session
-            .request(get_request(), &mut |raw| {
-                let message = decode_message(raw)?;
-                let message_id = i32::try_from(&message.global_data.message_id).unwrap();
-                let engine = agent.session.current_engine();
-                if engine_of(&message)?.id.is_empty() {
-                    agent.report(message_id, &engine, "1.3.6.1.6.3.15.1.1.4.0", false)
-                } else {
-                    agent.report(message_id, &engine, "1.3.6.1.6.3.15.1.1.5.0", false)
-                }
-            })
+            .request(
+                get_request(),
+                &mut replies(|raw| {
+                    let message = decode_message(raw)?;
+                    let message_id = i32::try_from(&message.global_data.message_id).unwrap();
+                    let engine = agent.session.current_engine();
+                    if engine_of(&message)?.id.is_empty() {
+                        agent.report(message_id, &engine, "1.3.6.1.6.3.15.1.1.4.0", false)
+                    } else {
+                        agent.report(message_id, &engine, "1.3.6.1.6.3.15.1.1.5.0", false)
+                    }
+                }),
+                TARGET,
+            )
             .unwrap_err()
             .to_string();
         assert!(error.contains("authentication failure"), "got: {}", error);

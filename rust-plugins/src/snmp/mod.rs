@@ -56,16 +56,14 @@ use log::warn;
 use rasn::types::ObjectIdentifier;
 use rasn_smi::v2::{ApplicationSyntax, ObjectSyntax, SimpleSyntax};
 use rasn_snmp::{
-    v2::{BulkPdu, GetBulkRequest, GetNextRequest, GetRequest, Pdu, Pdus, VarBind, VarBindValue},
+    v2::{
+        BulkPdu, GetBulkRequest, GetNextRequest, GetRequest, Pdu, Pdus, Report, Response, VarBind,
+        VarBindValue,
+    },
     v2c::Message,
     v3::VarBindValue::EndOfMibView,
 };
 use std::{collections::HashMap, convert::TryInto};
-// FailedToConnectToHost/InvalidSnmpPduDecode/InvalidSnmpPduEncode/info/trace/
-// UdpSocket are used only by the #[cfg(not(test))] variant of
-// `get_data_from_udp` below, so a `cargo test`/`--tests` analysis pass sees
-// them as unused; keep them local to that function instead of importing
-// them crate-wide, so nothing needs blanket-allowing.
 
 /// Largest UDP payload: an SNMP message must fit in one datagram.
 const UDP_BUFFER_SIZE: usize = 65_535;
@@ -87,11 +85,26 @@ enum Protocol {
     V3(Box<usm::V3Session>),
 }
 
+/// How the messages reach the agent and come back.
+pub(crate) trait Transport {
+    /// Sends a datagram to the agent, which then has [`REQUEST_TIMEOUT`] to answer.
+    fn send(&mut self, payload: &[u8]) -> Result<()>;
+
+    /// The next datagram from the agent, or the receive error once the time to answer is over:
+    /// the caller tells what a timeout means for its SNMP version.
+    fn receive(&mut self) -> std::io::Result<Vec<u8>>;
+}
+
 /// The agent to query and how to talk to it. With SNMPv3, the engine discovered on the first
 /// request is reused by the next ones.
+///
+/// The requests of one walk or one get share a socket, opened on the first one: see
+/// [`Session::on_one_socket`].
 pub struct Session {
     target: String,
     protocol: Protocol,
+    transport: Option<Box<dyn Transport>>,
+    request_id: i32,
 }
 
 impl Session {
@@ -102,6 +115,8 @@ impl Session {
             protocol: Protocol::V1 {
                 community: community.to_string(),
             },
+            transport: None,
+            request_id: 0,
         }
     }
 
@@ -112,6 +127,8 @@ impl Session {
             protocol: Protocol::V2c {
                 community: community.to_string(),
             },
+            transport: None,
+            request_id: 0,
         }
     }
 
@@ -120,25 +137,40 @@ impl Session {
         Session {
             target: target.to_string(),
             protocol: Protocol::V3(Box::new(usm::V3Session::new(user))),
+            transport: None,
+            request_id: 0,
         }
     }
 
+    /// Runs `operation`, one walk or one get, with its own socket, closed when it returns.
+    fn on_one_socket<T>(&mut self, operation: impl FnOnce(&mut Session) -> Result<T>) -> Result<T> {
+        self.transport = None;
+        let result = operation(self);
+        self.transport = None;
+        result
+    }
+
     /// Sends a request PDU and returns the PDU of the response.
-    fn request(&mut self, pdu: Pdus) -> Result<Pdus> {
+    fn request(&mut self, mut pdu: Pdus) -> Result<Pdus> {
         let version = if self.is_v1() { 0 } else { 1 };
+        let transport = match self.transport.take() {
+            Some(transport) => transport,
+            None => open_transport(&self.target)?,
+        };
+        let transport = self.transport.insert(transport).as_mut();
         match &mut self.protocol {
             Protocol::V1 { community } | Protocol::V2c { community } => {
+                // request-id is between 0 and 2^31-1, like msgID (RFC 3412 §6)
+                self.request_id = self.request_id.checked_add(1).unwrap_or(1);
+                set_request_id(&mut pdu, self.request_id);
                 let message = Message {
                     version: version.into(),
                     community: community.as_bytes().into(),
                     data: pdu,
                 };
-                Ok(get_data_from_udp(&self.target, message)?.data)
+                community_request(transport, &self.target, &message, self.request_id)
             }
-            Protocol::V3(session) => {
-                let target = &self.target;
-                session.request(pdu, &mut |payload| v3_exchange(target, payload))
-            }
+            Protocol::V3(session) => session.request(pdu, transport, &self.target),
         }
     }
 
@@ -381,6 +413,11 @@ pub struct SnmpResult {
 /// # Returns
 /// The retrieved values indexed by name, or an error
 pub fn snmp_get(session: &mut Session, oid_list: &[&str], names: &[&str]) -> Result<SnmpResult> {
+    session.on_one_socket(|session| get(session, oid_list, names))
+}
+
+/// The body of [`snmp_get`], on the socket of the get.
+fn get(session: &mut Session, oid_list: &[&str], names: &[&str]) -> Result<SnmpResult> {
     if session.is_v1() {
         return snmp_v1_get(session, oid_list, names);
     }
@@ -444,6 +481,11 @@ pub fn snmp_get(session: &mut Session, oid_list: &[&str], names: &[&str]) -> Res
 /// # Returns
 /// An [`SnmpResult`] containing all values under the specified OID
 pub fn snmp_bulk_walk(session: &mut Session, oid: &str, snmp_name: &str) -> Result<SnmpResult> {
+    session.on_one_socket(|session| walk(session, oid, snmp_name))
+}
+
+/// The body of [`snmp_bulk_walk`], on the socket of the walk.
+fn walk(session: &mut Session, oid: &str, snmp_name: &str) -> Result<SnmpResult> {
     let oid_init = oid_to_vec(oid)?;
     let mut oid_tab = &oid_init;
     let mut retval = SnmpResult {
@@ -480,6 +522,16 @@ pub fn snmp_bulk_walk(session: &mut Session, oid: &str, snmp_name: &str) -> Resu
 /// # Returns
 /// An [`SnmpResult`] with values organized by label as separate vectors
 pub fn snmp_bulk_walk_with_labels(
+    session: &mut Session,
+    oid: &str,
+    snmp_name: &str,
+    labels: &HashMap<String, String>,
+) -> Result<SnmpResult> {
+    session.on_one_socket(|session| walk_with_labels(session, oid, snmp_name, labels))
+}
+
+/// The body of [`snmp_bulk_walk_with_labels`], on the socket of the walk.
+fn walk_with_labels(
     session: &mut Session,
     oid: &str,
     snmp_name: &str,
@@ -676,93 +728,118 @@ fn oid_to_vec(oid: &str) -> Result<Vec<u32>> {
     Ok(oid_u32)
 }
 
-/// Sends a datagram to the agent and waits for its answer. This function is blocking.
-///
-/// # Returns
-/// The datagram the agent answered, or the receive error, a timeout most of the time, so that
-/// the caller tells what it means for its SNMP version.
-fn udp_exchange(target: &str, payload: &[u8]) -> Result<std::io::Result<Vec<u8>>> {
-    use crate::generic::error::Error::IncompleteSnmpPduSend;
-    use log::info;
-    use std::net::UdpSocket;
-
-    let socket = UdpSocket::bind("0.0.0.0:0")?;
-    socket.connect(target)?;
-    socket.set_read_timeout(Some(REQUEST_TIMEOUT))?;
-    let sent = socket.send(payload)?;
-    if sent != payload.len() {
-        return Err(IncompleteSnmpPduSend {
-            sent,
-            expected: payload.len(),
-        });
-    }
-    let mut buf = vec![0u8; UDP_BUFFER_SIZE];
-    info!("waiting to receive data from {:?}", socket.peer_addr());
-    Ok(socket.recv(&mut buf).map(|received| {
-        info!("Received {} bytes", received);
-        buf.truncate(received);
-        buf
-    }))
+/// A UDP socket connected to the agent.
+struct UdpTransport {
+    socket: std::net::UdpSocket,
+    /// When the agent has to have answered the last request
+    deadline: std::time::Instant,
 }
 
-/// Sends an SNMPv3 message and returns the agent answer. An agent that rejects the credentials
-/// or the context often drops the request instead of answering with a report, so a timeout is
-/// told as such.
-fn v3_exchange(target: &str, payload: &[u8]) -> Result<Vec<u8>> {
-    use crate::generic::error::Error::{FailedToConnectToHost, NoResponse};
-    use std::io::ErrorKind;
+impl UdpTransport {
+    fn open(target: &str) -> Result<UdpTransport> {
+        let socket = std::net::UdpSocket::bind("0.0.0.0:0")?;
+        socket.connect(target)?;
+        Ok(UdpTransport {
+            socket,
+            deadline: std::time::Instant::now(),
+        })
+    }
+}
 
-    match udp_exchange(target, payload)? {
-        Ok(answer) if answer.is_empty() => Err(EmptyResponse {}),
-        Ok(answer) => Ok(answer),
-        Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
-            Err(NoResponse {
-                url: target.to_string(),
-            })
+impl Transport for UdpTransport {
+    fn send(&mut self, payload: &[u8]) -> Result<()> {
+        use crate::generic::error::Error::IncompleteSnmpPduSend;
+
+        let sent = self.socket.send(payload)?;
+        if sent != payload.len() {
+            return Err(IncompleteSnmpPduSend {
+                sent,
+                expected: payload.len(),
+            });
         }
-        Err(e) => Err(FailedToConnectToHost {
-            url: target.to_string(),
-            os: e.to_string(),
-        }),
+        self.deadline = std::time::Instant::now() + REQUEST_TIMEOUT;
+        Ok(())
+    }
+
+    fn receive(&mut self) -> std::io::Result<Vec<u8>> {
+        use log::info;
+
+        // At least a millisecond: a zero timeout is refused, and once the time is over the
+        // timeout must still come from the socket, whose error the messages show
+        let remaining = self
+            .deadline
+            .saturating_duration_since(std::time::Instant::now())
+            .max(std::time::Duration::from_millis(1));
+        self.socket.set_read_timeout(Some(remaining))?;
+        let mut buf = [0u8; UDP_BUFFER_SIZE];
+        info!("waiting to receive data from {:?}", self.socket.peer_addr());
+        let received = self.socket.recv(&mut buf)?;
+        info!("Received {} bytes", received);
+        Ok(buf[..received].to_vec())
     }
 }
 
-/// Create an udp socket and send a snmp request on it, returning the response.
-/// This function is blocking.
-///
-/// # Arguments
-/// * `target` - Target address in "host:port" format
-/// * `message` - Snmp Message, containing the snmp version, comunity, and a Pdu
-///
-/// # Returns
-/// A Message<Pdu> containing the answers from the target, or an error if it was not
-/// reachable/decodable
-// In tests, the transport is replaced by an in-memory fake agent (see
-// `tests::fake_snmp_agent`) so the request/response loop in `snmp_bulk_walk`
-// and friends can be exercised without a real network.
-#[cfg(test)]
-fn get_data_from_udp(_target: &str, message: Message<Pdus>) -> Result<Message<Pdus>> {
-    tests::fake_snmp_agent(message)
-}
+/// Opens the transport of a walk or a get. In tests, an in-memory fake agent answers instead
+/// (see `tests::FakeAgent`), so that the request/response loops run without a network.
 #[cfg(not(test))]
-fn get_data_from_udp(target: &str, message: Message<Pdus>) -> Result<Message<Pdus>> {
+fn open_transport(target: &str) -> Result<Box<dyn Transport>> {
+    Ok(Box::new(UdpTransport::open(target)?))
+}
+#[cfg(test)]
+fn open_transport(_target: &str) -> Result<Box<dyn Transport>> {
+    tests::open_fake_agent()
+}
+
+/// Sets the request-id of a request PDU.
+fn set_request_id(pdu: &mut Pdus, request_id: i32) {
+    match pdu {
+        Pdus::GetRequest(GetRequest(pdu)) | Pdus::GetNextRequest(GetNextRequest(pdu)) => {
+            pdu.request_id = request_id;
+        }
+        Pdus::GetBulkRequest(GetBulkRequest(pdu)) => pdu.request_id = request_id,
+        _ => {}
+    }
+}
+
+/// The request-id of a response PDU, `None` for a PDU that answers no request.
+fn response_request_id(pdu: &Pdus) -> Option<i32> {
+    match pdu {
+        Pdus::Response(Response(pdu)) | Pdus::Report(Report(pdu)) => Some(pdu.request_id),
+        _ => None,
+    }
+}
+
+/// Sends an SNMP v1 or v2c message and returns the PDU of the response. A datagram that answers
+/// another request, late or sent twice by the agent, is ignored.
+fn community_request(
+    transport: &mut dyn Transport,
+    target: &str,
+    message: &Message<Pdus>,
+    request_id: i32,
+) -> Result<Pdus> {
     use crate::generic::error::Error::{
         FailedToConnectToHost, InvalidSnmpPduDecode, InvalidSnmpPduEncode,
     };
     use log::trace;
 
-    let encoded: Vec<u8> = rasn::der::encode(&message).map_err(|_| InvalidSnmpPduEncode {})?;
-    let answer = udp_exchange(target, &encoded)?.map_err(|e| FailedToConnectToHost {
-        url: target.to_string(),
-        os: e.to_string(),
-    })?;
-    if answer.is_empty() {
-        return Err(EmptyResponse {});
+    let encoded: Vec<u8> = rasn::der::encode(message).map_err(|_| InvalidSnmpPduEncode {})?;
+    transport.send(&encoded)?;
+    loop {
+        let answer = transport.receive().map_err(|e| FailedToConnectToHost {
+            url: target.to_string(),
+            os: e.to_string(),
+        })?;
+        if answer.is_empty() {
+            return Err(EmptyResponse {});
+        }
+        let response: Message<Pdus> =
+            rasn::ber::decode(&answer).map_err(|e| InvalidSnmpPduDecode { err: e.to_string() })?;
+        trace!("Received an snmp answer : {:?}", response);
+        if response_request_id(&response.data) == Some(request_id) {
+            return Ok(response.data);
+        }
+        trace!("ignoring a datagram that answers another request");
     }
-
-    let resp = rasn::ber::decode(&answer).map_err(|e| InvalidSnmpPduDecode { err: e.to_string() });
-    trace!("Received an snmp answer : {:?}", resp);
-    resp
 }
 
 #[cfg(test)]
@@ -776,7 +853,43 @@ mod tests {
         v1::{Counter, Gauge, IpAddress, TimeTicks},
         v2::{Counter64, ToOpaque},
     };
-    use rasn_snmp::v2::Response;
+    use std::{cell::Cell, collections::VecDeque};
+
+    thread_local! {
+        /// Transports opened by the tests that run on this thread.
+        static OPENED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// The transport of the tests: answers each request with [`fake_snmp_agent`], through the
+    /// BER encoding of a real agent.
+    #[derive(Default)]
+    pub(super) struct FakeAgent {
+        answers: VecDeque<Vec<u8>>,
+    }
+
+    impl Transport for FakeAgent {
+        fn send(&mut self, payload: &[u8]) -> Result<()> {
+            use crate::generic::error::Error::{InvalidSnmpPduDecode, InvalidSnmpPduEncode};
+
+            let request: Message<Pdus> = rasn::ber::decode(payload)
+                .map_err(|e| InvalidSnmpPduDecode { err: e.to_string() })?;
+            let answer = fake_snmp_agent(request)?;
+            self.answers
+                .push_back(rasn::der::encode(&answer).map_err(|_| InvalidSnmpPduEncode {})?);
+            Ok(())
+        }
+
+        fn receive(&mut self) -> std::io::Result<Vec<u8>> {
+            self.answers
+                .pop_front()
+                .ok_or_else(|| std::io::ErrorKind::WouldBlock.into())
+        }
+    }
+
+    pub(super) fn open_fake_agent() -> Result<Box<dyn Transport>> {
+        OPENED.with(|opened| opened.set(opened.get() + 1));
+        Ok(Box::<FakeAgent>::default())
+    }
 
     /// Base OID for a fake table with more rows (12) than `max_repetitions`
     /// (hardcoded to 10 in `snmp_bulk_walk`), so a walk over it forces two
@@ -898,6 +1011,64 @@ mod tests {
 
     fn session_v1() -> Session {
         Session::v1("test:161", "public")
+    }
+
+    #[test]
+    fn a_walk_or_a_get_uses_one_socket() {
+        let opened = || OPENED.with(Cell::get);
+        let before = opened();
+        let mut session = session();
+        // two GetBulk requests
+        snmp_bulk_walk(&mut session, CPU_TABLE_OID, "cpu").unwrap();
+        assert_eq!(opened() - before, 1);
+        // one GetNext request per row
+        snmp_bulk_walk(&mut session_v1(), CPU_TABLE_OID, "cpu").unwrap();
+        assert_eq!(opened() - before, 2);
+        snmp_get(&mut session, &["1.3.6.1.2.1.1.3.0"], &["uptime"]).unwrap();
+        assert_eq!(opened() - before, 3);
+        assert!(session.transport.is_none());
+    }
+
+    #[test]
+    fn the_udp_transport_receives_the_answer_then_times_out() {
+        let agent = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        let mut transport = UdpTransport::open(&agent.local_addr().unwrap().to_string()).unwrap();
+        transport.send(b"request").unwrap();
+        let mut buf = [0u8; 16];
+        let (received, from) = agent.recv_from(&mut buf).unwrap();
+        assert_eq!(&buf[..received], b"request");
+        agent.send_to(b"answer", from).unwrap();
+
+        assert_eq!(transport.receive().unwrap(), b"answer");
+        let start = std::time::Instant::now();
+        let error = transport.receive().unwrap_err();
+        assert!(
+            matches!(
+                error.kind(),
+                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+            ),
+            "got: {}",
+            error
+        );
+        assert!(start.elapsed() < REQUEST_TIMEOUT * 2);
+    }
+
+    #[test]
+    fn a_datagram_that_answers_another_request_is_ignored() {
+        let mut stale = response_message(vec![("1.3.6.1.2.1.1.5.0", 999)]);
+        if let Pdus::Response(Response(pdu)) = &mut stale.data {
+            pdu.request_id = 7;
+        }
+        let mut agent = FakeAgent::default();
+        agent.answers.push_back(rasn::der::encode(&stale).unwrap());
+        let mut session = session();
+        session.transport = Some(Box::new(agent));
+
+        let result = get(&mut session, &["1.3.6.1.2.1.1.5.0"], &["name"]).unwrap();
+        assert_eq!(
+            result.items.get("name").unwrap(),
+            &ExprResult::Vector(vec![200.0])
+        );
     }
 
     #[test]
