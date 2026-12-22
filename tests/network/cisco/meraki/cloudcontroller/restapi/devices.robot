@@ -46,3 +46,29 @@ devices ${tc}
     ...    4
     ...    --filter-device-name='devices'
     ...    UNKNOWN: no devices found
+
+devices rate limited ${tc}
+    [Tags]    meraki    api    devices    network
+    # the RATELIMITED token always gets a 429 answer with a 'Retry-After: 1' header
+    ${command}    Catenate
+    ...    ${CENTREON_PLUGINS} --plugin=network::cisco::meraki::cloudcontroller::restapi::plugin
+    ...    --hostname=${HOSTNAME}
+    ...    --port=${APIPORT}
+    ...    --proto=http
+    ...    --api-token=RATELIMITED
+    ...    --mode=devices
+    ...    ${extra_options}
+
+    Ctn Run Command And Check Result As Strings    ${command}    ${expected_result}
+
+    Examples:
+    ...    tc
+    ...    extra_options
+    ...    expected_result
+    ...    --
+    ...    1
+    ...    ${EMPTY}
+    ...    UNKNOWN: 429 Too Many Requests: organization rate limit still exceeded after 3 retries - Use --cache-use and --use-extra-cache to lower the number of API requests
+    ...    2
+    ...    --rate-limit-retries=1
+    ...    UNKNOWN: 429 Too Many Requests: organization rate limit still exceeded after 1 retries - Use --cache-use and --use-extra-cache to lower the number of API requests
