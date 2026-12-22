@@ -84,8 +84,10 @@ sub get_devices {
     $self->get_chassis() if (!defined($self->{chassis}));
     foreach my $chassis (@{$self->{chassis}}) {
         $chassis->{Devices} = [];
+        my $chassis_path = $chassis->{'@odata.id'};
+        $chassis_path =~ s{/?$}{/};
         my $result = $self->{custom}->request_api(
-            url_path => $chassis->{'@odata.id'} . 'Devices/',
+            url_path => $chassis_path . 'Devices/',
             ignore_codes => { 404 => 1 }
         );
         next if (!defined($result));
