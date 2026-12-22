@@ -33,7 +33,11 @@ pub mod error;
 
 use self::error::Result;
 use crate::{
-    compute::{Compute, Metric, Parser, ast::ExprResult, macros, threshold::Threshold},
+    cache::{self, CacheOptions, Counters, Previous, Snapshot},
+    compute::{
+        Compute, Metric, Parser, ast::ExprResult, counter_calls, counter_ids, macros,
+        threshold::Threshold,
+    },
     output::{Output, OutputFormatter},
     overrides,
     snmp::{Session, SnmpResult, snmp_bulk_walk, snmp_bulk_walk_with_labels, snmp_get},
@@ -41,7 +45,7 @@ use crate::{
 use log::{debug, trace};
 use regex::Regex;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// A single metric data point, ready to be included in plugin output.
 ///
@@ -238,6 +242,20 @@ pub struct CmdResult {
     pub output: String,
 }
 
+/// Creates the parser of an expression, with the previous execution if
+/// `Delta()` and `Rate()` have one to compute from.
+fn new_parser<'a>(
+    collect: &'a Vec<SnmpResult>,
+    check_format: bool,
+    counters: Option<&'a Counters>,
+) -> Parser<'a> {
+    let parser = Parser::new(collect, check_format);
+    match counters {
+        Some(counters) => parser.with_counters(counters),
+        None => parser,
+    }
+}
+
 fn compute_status(value: &f64, warn: &Option<String>, crit: &Option<String>) -> Result<Status> {
     if let Some(c) = crit {
         let crit = Threshold::parse(c)?;
@@ -255,6 +273,150 @@ fn compute_status(value: &f64, warn: &Option<String>, crit: &Option<String>) -> 
 }
 
 impl Command {
+    /// Describes the SNMP queries of the collection, for the name of its cache
+    /// file: a command line overriding an OID reads other values, which must
+    /// not be compared with those of the collection as written.
+    ///
+    /// The labels are sorted, so that the description does not change from one
+    /// execution to the next.
+    #[must_use]
+    pub fn collect_key(&self) -> String {
+        let mut key = String::new();
+        for query in &self.collect.snmp {
+            let query_type = match query.query {
+                QueryType::Get => "get",
+                QueryType::Walk => "walk",
+            };
+            key.push_str(&format!("{}\0{}\0{}\0", query.name, query.oid, query_type));
+            let labels: BTreeMap<_, _> = query.labels.iter().flatten().collect();
+            for (oid, label) in labels {
+                key.push_str(&format!("{}={}\0", oid, label));
+            }
+            key.push('\n');
+        }
+        key
+    }
+
+    /// Returns the identifiers the collection passes to `Delta()` or `Rate()`:
+    /// those whose values must be kept for the next execution. A collection
+    /// without any never reads nor writes a cache.
+    fn counter_ids(&self) -> BTreeSet<String> {
+        self.compute
+            .metrics
+            .iter()
+            .chain(self.compute.aggregations.iter().flatten())
+            .flat_map(|metric| {
+                [
+                    Some(&metric.value),
+                    metric.min_expr.as_ref(),
+                    metric.max_expr.as_ref(),
+                ]
+            })
+            .flatten()
+            .flat_map(|expr| counter_ids(expr))
+            .collect()
+    }
+
+    /// Checks that `Delta()` and `Rate()` are only given values declared in the
+    /// collect section.
+    ///
+    /// # Errors
+    /// Returns an error naming the metric, the field and the identifier
+    /// otherwise: the values of a misspelled identifier or a computed one are
+    /// never collected, which would look like a table without any row and
+    /// report a first execution forever.
+    fn check_counter_args(&self) -> Result<()> {
+        let mut declared = BTreeSet::new();
+        for query in &self.collect.snmp {
+            match &query.labels {
+                // a labelled walk only gives its labelled values
+                Some(labels) => declared.extend(
+                    labels
+                        .values()
+                        .map(|label| format!("{}.{}", query.name, label)),
+                ),
+                None => {
+                    declared.insert(query.name.clone());
+                }
+            }
+        }
+        let metrics = self.compute.metrics.iter().map(|m| ("Metric", m));
+        let aggregations = self
+            .compute
+            .aggregations
+            .iter()
+            .flatten()
+            .map(|m| ("Aggregation", m));
+        for (kind, metric) in metrics.chain(aggregations) {
+            let fields = [
+                ("value", Some(&metric.value)),
+                ("min_expr", metric.min_expr.as_ref()),
+                ("max_expr", metric.max_expr.as_ref()),
+            ];
+            for (field, expr) in fields {
+                let Some(expr) = expr else { continue };
+                if let Some((func, id)) = counter_calls(expr)
+                    .into_iter()
+                    .find(|(_, id)| !declared.contains(id))
+                {
+                    return Err(error::Error::InvalidJSON {
+                        message: format!(
+                            "{} \"{}\", field \"{}\": {}() requires a value declared in the collect section: {{{}}} is not one",
+                            kind, metric.name, field, func, id
+                        ),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads the previous execution from the cache and stores the current one.
+    ///
+    /// Returns the previous execution to compute deltas from, or the result to
+    /// report instead when there is none to compute from yet.
+    ///
+    /// # Errors
+    /// Returns an error when the cache file cannot be written: every execution
+    /// would otherwise look like the first one, and nobody would notice.
+    fn load_counters(
+        &self,
+        collect: &[SnmpResult],
+        ids: &BTreeSet<String>,
+        cache: &CacheOptions,
+    ) -> Result<std::result::Result<Counters, CmdResult>> {
+        let path = cache.path.display().to_string();
+        let current = Snapshot::from_collect(collect, ids, cache.now);
+        let previous = cache::read(&cache.path);
+        cache::write(&cache.path, &current).map_err(|source| error::Error::CacheWrite {
+            path: path.clone(),
+            source,
+        })?;
+        let unknown = |output: String| {
+            Ok(Err(CmdResult {
+                status: Status::Unknown,
+                output,
+            }))
+        };
+        match previous {
+            Previous::Missing => unknown(format!(
+                "UNKNOWN: First execution, counters will be computed from the next check\nCache file created: {}",
+                path
+            )),
+            Previous::Unreadable(reason) => unknown(format!(
+                "UNKNOWN: Cache file '{}' is unreadable ({}), it has been reset: counters will be computed from the next check",
+                path, reason
+            )),
+            // every instance is new, e.g. the device renumbered its interfaces:
+            // reporting no data at all would be misleading
+            Previous::Found(previous) if !previous.has_previous_for(&current) => unknown(format!(
+                "UNKNOWN: First execution, counters will be computed from the next check\nCache file updated: {}",
+                path
+            )),
+            Previous::Found(previous) => Ok(Ok(Counters::new(previous, cache.now))),
+        }
+    }
+
     /// Formats raw SNMP response for simple display
     fn format_raw_response(&self, collect: &[SnmpResult]) -> Result<CmdResult> {
         let mut lines = Vec::new();
@@ -366,6 +528,7 @@ impl Command {
     /// * `check_format` - Dry-run mode ( validate macros )
     /// * `check_response` - Display raw SNMP response without metrics computation
     /// * `no_data_status` - Status to report when no metric is left once the filters are applied
+    /// * `cache` - The cache file of `Delta()` and `Rate()`, and the current time
     ///
     /// # Returns
     /// A [`CmdResult`] containing the overall [`Status`] and Nagios-compatible output string.
@@ -378,13 +541,27 @@ impl Command {
         check_format: bool,
         check_response: bool,
         no_data_status: Status,
+        cache: &CacheOptions,
     ) -> Result<CmdResult> {
+        self.check_counter_args()?;
         let mut collect = self.execute_snmp_collect(session, check_format)?;
 
         if check_response {
             return self.format_raw_response(&collect);
         }
 
+        let ids = self.counter_ids();
+        let counters = if ids.is_empty() || check_format {
+            None
+        } else {
+            match self.load_counters(&collect, &ids, cache)? {
+                Ok(counters) => Some(counters),
+                Err(result) => return Ok(result),
+            }
+        };
+        // an instance without a previous value yet has no metric on this execution
+        let skip =
+            |metric: &Metric, value: f64| value.is_nan() && !counter_ids(&metric.value).is_empty();
         let mut metrics = vec![];
         let mut my_res = SnmpResult::new(HashMap::new());
         let mut status = Status::Ok;
@@ -404,7 +581,7 @@ impl Command {
 
         for metric in self.compute.metrics.iter() {
             let value = &metric.value;
-            let parser = Parser::new(&collect, check_format);
+            let parser = new_parser(&collect, check_format, counters.as_ref());
             let value = parser.eval(value).map_err(|e| error::Error::InvalidJSON {
                 message: format!("Metric \"{}\", field \"value\": {}", metric.name, e),
             })?;
@@ -476,6 +653,9 @@ impl Command {
                         {
                             continue;
                         }
+                        if skip(metric, *item) {
+                            continue;
+                        }
                         // and now concatenate to form the full perfdata
                         let name = format!("'{}#{}'", instance_name, metric.perfdata_name());
                         let current_status =
@@ -520,6 +700,9 @@ impl Command {
                         }
                     }
                     if !re_out.is_empty() && re_out.iter().any(|re| re.is_match(&filtered)) {
+                        continue;
+                    }
+                    if skip(metric, *s) {
                         continue;
                     }
                     let name = with_instance(metric.perfdata_name());
@@ -574,7 +757,7 @@ impl Command {
             let mut my_res = SnmpResult::new(HashMap::new());
             for metric in aggregations {
                 let value = &metric.value;
-                let parser = Parser::new(&collect, check_format);
+                let parser = new_parser(&collect, check_format, counters.as_ref());
                 let max = if let Some(max_expr) = metric.max_expr.as_ref() {
                     let res = parser
                         .eval(max_expr)
@@ -651,6 +834,9 @@ impl Command {
                 match &value {
                     ExprResult::Vector(v) => {
                         for (i, item) in v.iter().enumerate() {
+                            if skip(metric, *item) {
+                                continue;
+                            }
                             let name = match &metric.prefix {
                                 Some(prefix) => {
                                     format!("{:?}#{}", prefix, metric.perfdata_name())
@@ -676,6 +862,7 @@ impl Command {
                             metrics.push(m);
                         }
                     }
+                    ExprResult::Number(s) if skip(metric, *s) => {}
                     ExprResult::Number(s) => {
                         let name = metric.perfdata_name();
                         let current_status = compute_status(s, &metric.warning, &metric.critical)?;
@@ -876,6 +1063,287 @@ fn element_lines(array: &str, metric: &Metric) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{fs, path::PathBuf};
+
+    /// A walk of the fake agent of the snmp tests: 12 INTEGER instances,
+    /// indexes 1 to 12, valued 10 times their index.
+    const COUNTER_COLLECTION: &str = r#"{
+        "format_version": 0,
+        "collect": { "snmp": [
+            { "name": "cpu", "oid": "1.3.6.1.2.1.25.3.3.1.2", "query": "Walk" }
+        ] },
+        "compute": { "metrics": [
+            { "name": "delta", "value": "Delta({cpu})" },
+            { "name": "rate", "value": "Rate({cpu})" }
+        ] }
+    }"#;
+
+    const PLAIN_COLLECTION: &str = r#"{
+        "format_version": 0,
+        "collect": { "snmp": [
+            { "name": "cpu", "oid": "1.3.6.1.2.1.25.3.3.1.2", "query": "Walk" }
+        ] },
+        "compute": { "metrics": [ { "name": "cpu", "value": "{cpu}" } ] }
+    }"#;
+
+    #[test]
+    fn collect_key_changes_with_an_oid_and_not_with_the_order_of_labels() {
+        let command = |collect: &str| -> Command {
+            serde_json::from_str(&format!(
+                r#"{{ "format_version": 0, "collect": {{ "snmp": [ {collect} ] }},
+                     "compute": {{ "metrics": [] }} }}"#
+            ))
+            .unwrap()
+        };
+        let labels = |first: &str, second: &str| {
+            command(&format!(
+                r#"{{ "name": "s", "oid": "1.3.6.1.2.1.25.2.3.1", "query": "Walk",
+                     "labels": {{ {first}, {second} }} }}"#
+            ))
+            .collect_key()
+        };
+        assert_eq!(
+            labels(r#""2": "type""#, r#""3": "descr""#),
+            labels(r#""3": "descr""#, r#""2": "type""#)
+        );
+
+        let walk = |oid: &str| {
+            command(&format!(
+                r#"{{ "name": "cpu", "oid": "{oid}", "query": "Walk" }}"#
+            ))
+            .collect_key()
+        };
+        assert_eq!(
+            walk("1.3.6.1.2.1.25.3.3.1.2"),
+            walk("1.3.6.1.2.1.25.3.3.1.2")
+        );
+        assert_ne!(
+            walk("1.3.6.1.2.1.25.3.3.1.2"),
+            walk("1.3.6.1.2.1.25.3.3.1.3")
+        );
+    }
+
+    /// A directory of its own for each test, removed by [`TestCache::drop`].
+    struct TestCache {
+        dir: PathBuf,
+        options: CacheOptions,
+    }
+
+    impl TestCache {
+        fn new(name: &str) -> TestCache {
+            let dir = std::env::temp_dir().join(format!(
+                "rs-snmp-execute-test-{}-{}",
+                name,
+                std::process::id()
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).unwrap();
+            let options = CacheOptions {
+                path: dir.join("cache.json"),
+                now: 1_000,
+            };
+            TestCache { dir, options }
+        }
+    }
+
+    impl Drop for TestCache {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    fn run(collection: &str, check_format: bool, cache: &CacheOptions) -> Result<CmdResult> {
+        let command: Command = serde_json::from_str(collection).unwrap();
+        command.execute(
+            &mut Session::v2c("test:161", "public"),
+            &[],
+            &[],
+            check_format,
+            false,
+            Status::Unknown,
+            cache,
+        )
+    }
+
+    #[test]
+    fn collection_without_counters_creates_no_cache() {
+        let cache = TestCache::new("plain");
+        let result = run(PLAIN_COLLECTION, false, &cache.options).unwrap();
+        assert_eq!(result.status, Status::Ok);
+        assert!(!cache.options.path.exists());
+    }
+
+    #[test]
+    fn first_execution_reports_unknown_and_creates_the_cache() {
+        let cache = TestCache::new("first");
+        let result = run(COUNTER_COLLECTION, false, &cache.options).unwrap();
+        assert_eq!(result.status, Status::Unknown);
+        assert_eq!(
+            result.output,
+            format!(
+                "UNKNOWN: First execution, counters will be computed from the next check\nCache file created: {}",
+                cache.options.path.display()
+            )
+        );
+        assert!(cache.options.path.exists());
+    }
+
+    #[test]
+    fn second_execution_computes_delta_and_rate_per_instance() {
+        let cache = TestCache::new("second");
+        // 10 seconds ago, instance 1 was at 4 and instance 2 at 20; instance 3
+        // is unknown to the cache and has no metric yet
+        fs::write(
+            &cache.options.path,
+            r#"{"version":1,"timestamp":990,"values":{"cpu":{
+                "1":{"type":"integer","value":4},
+                "2":{"type":"integer","value":20}}}}"#,
+        )
+        .unwrap();
+        let result = run(COUNTER_COLLECTION, false, &cache.options).unwrap();
+        assert_eq!(result.status, Status::Ok, "{}", result.output);
+        assert!(result.output.contains("'0#delta'=6;"), "{}", result.output);
+        assert!(result.output.contains("'1#delta'=0;"), "{}", result.output);
+        assert!(result.output.contains("'0#rate'=0.6;"), "{}", result.output);
+        assert!(!result.output.contains("'2#delta'"), "{}", result.output);
+    }
+
+    #[test]
+    fn instances_all_unknown_to_the_cache_report_a_first_execution() {
+        let cache = TestCache::new("renumbered");
+        fs::write(
+            &cache.options.path,
+            r#"{"version":1,"timestamp":990,"values":{"cpu":{"99":{"type":"integer","value":4}}}}"#,
+        )
+        .unwrap();
+        let result = run(COUNTER_COLLECTION, false, &cache.options).unwrap();
+        assert_eq!(result.status, Status::Unknown);
+        assert!(
+            result.output.ends_with(&format!(
+                "Cache file updated: {}",
+                cache.options.path.display()
+            )),
+            "{}",
+            result.output
+        );
+    }
+
+    #[test]
+    fn corrupt_cache_is_reported_and_reset() {
+        let cache = TestCache::new("corrupt");
+        fs::write(&cache.options.path, "garbage").unwrap();
+        let result = run(COUNTER_COLLECTION, false, &cache.options).unwrap();
+        assert_eq!(result.status, Status::Unknown);
+        assert!(
+            result.output.starts_with(&format!(
+                "UNKNOWN: Cache file '{}' is unreadable (",
+                cache.options.path.display()
+            )),
+            "{}",
+            result.output
+        );
+        assert!(
+            result
+                .output
+                .ends_with("), it has been reset: counters will be computed from the next check"),
+            "{}",
+            result.output
+        );
+        // the next execution computes normally
+        let result = run(COUNTER_COLLECTION, false, &cache.options).unwrap();
+        assert_eq!(result.status, Status::Ok, "{}", result.output);
+    }
+
+    #[test]
+    fn cache_that_cannot_be_written_is_an_error() {
+        let cache = TestCache::new("unwritable");
+        let options = CacheOptions {
+            path: cache.dir.join("missing-dir").join("cache.json"),
+            now: 1_000,
+        };
+        match run(COUNTER_COLLECTION, false, &options) {
+            Err(e) => assert!(
+                e.to_string().starts_with(&format!(
+                    "Cannot write cache file '{}': ",
+                    options.path.display()
+                )),
+                "{e}"
+            ),
+            Ok(result) => panic!("expected an error, got {:?}", result),
+        }
+    }
+
+    #[test]
+    fn check_format_accepts_counters_without_touching_the_cache() {
+        let cache = TestCache::new("check-format");
+        let result = run(COUNTER_COLLECTION, true, &cache.options).unwrap();
+        assert_ne!(result.status, Status::Unknown, "{}", result.output);
+        assert!(!cache.options.path.exists());
+    }
+
+    #[test]
+    fn counter_on_a_computed_value_is_an_invalid_collection() {
+        let collection = COUNTER_COLLECTION.replace(
+            r#"{ "name": "rate", "value": "Rate({cpu})" }
+        ] }"#,
+            r#"{ "name": "rate", "value": "Rate({cpu})" }
+        ], "aggregations": [ { "name": "bad", "value": "Delta({metrics.delta})" } ] }"#,
+        );
+        assert_ne!(collection, COUNTER_COLLECTION);
+        for check_format in [false, true] {
+            let cache = TestCache::new(&format!("computed-{check_format}"));
+            match run(&collection, check_format, &cache.options) {
+                Err(e) => assert_eq!(
+                    e.to_string(),
+                    "Aggregation \"bad\", field \"value\": Delta() requires a value declared in the collect section: {metrics.delta} is not one"
+                ),
+                Ok(result) => panic!("expected an error, got {:?}", result),
+            }
+            assert!(!cache.options.path.exists());
+        }
+    }
+
+    #[test]
+    fn a_misspelled_counter_is_an_invalid_collection_on_every_execution() {
+        // the only counter of the collection: nothing would ever be collected
+        // for it, and every execution would report a first execution
+        let collection = COUNTER_COLLECTION
+            .replace(r#""Delta({cpu})""#, r#""Delta({cpus})""#)
+            .replace(r#""Rate({cpu})""#, r#""{cpu}""#);
+        let cache = TestCache::new("misspelled");
+        for _ in 0..2 {
+            match run(&collection, false, &cache.options) {
+                Err(e) => assert_eq!(
+                    e.to_string(),
+                    "Metric \"delta\", field \"value\": Delta() requires a value declared in the collect section: {cpus} is not one"
+                ),
+                Ok(result) => panic!("expected an error, got {:?}", result),
+            }
+        }
+        assert!(!cache.options.path.exists());
+    }
+
+    #[test]
+    fn a_counter_on_a_labelled_walk_names_the_label() {
+        let collection = |arg: &str| {
+            format!(
+                r#"{{
+                "format_version": 0,
+                "collect": {{ "snmp": [
+                    {{ "name": "cpu", "oid": "1.3.6.1.2.1.25.3.3.1", "query": "Walk",
+                       "labels": {{ "2": "load" }} }}
+                ] }},
+                "compute": {{ "metrics": [ {{ "name": "delta", "value": "Delta({{{arg}}})" }} ] }}
+            }}"#
+            )
+        };
+        let cache = TestCache::new("labelled");
+        assert!(run(&collection("cpu.load"), true, &cache.options).is_ok());
+        match run(&collection("cpu"), true, &cache.options) {
+            Err(e) => assert!(e.to_string().ends_with("{cpu} is not one"), "{e}"),
+            Ok(result) => panic!("expected an error, got {:?}", result),
+        }
+    }
 
     #[test]
     fn the_advertised_schema_url_is_the_one_the_supported_format_publishes() {
