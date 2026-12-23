@@ -351,7 +351,8 @@ sub azure_get_metrics_set_url {
         "/" . $options{resource} . "/providers/microsoft.insights/metrics?api-version=" . $self->{api_version} .
         "&metricnames=" . $encoded_metrics . "&aggregation=" . $encoded_aggregations .
         "&timespan=" . $encoded_timespan . "&interval=" . $options{interval};
-    $url .= "&\$filter=" . $options{dimension} if defined($options{dimension});
+    # Without "top", Azure only returns the first 10 time series when a filter is set.
+    $url .= "&\$filter=" . $options{dimension} . "&top=1000" if defined($options{dimension});
     $url .= "&metricnamespace=" . $uri->encode($options{metric_namespace}) if defined($options{metric_namespace});
 
     return $url;
