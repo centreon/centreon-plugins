@@ -40,10 +40,10 @@ The forms reviewers ask for on new code, for whoever writes a pull request or re
 
 ## Check before pushing
 
-Lists the historic forms in the lines added since `develop`; each hit is fixed or justified in the pull request:
+[`resources/tools/review-idioms.sh`](../../../resources/tools/review-idioms.sh) lists the historic forms of the table above that a tool can spot, in the lines added since `develop` (committed or not), with the expected form; each hit is fixed or justified in the pull request:
 
 ```bash
-git diff -U0 origin/develop... -- 'src/*.pm' | grep -E "^(\+\+\+ |\+.*(add_option_msg\(short_msg|(ne|eq) ''|sprintf\('[^%']*'\)|Need to specify|sub set_(options|defaults)))"
+resources/tools/review-idioms.sh
 ```
 
 A pull request with [Robot tests](../../../tests/ARCHITECTURE.md) and their data is reviewed faster: the reviewer runs them instead of guessing.
