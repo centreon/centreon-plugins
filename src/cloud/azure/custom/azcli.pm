@@ -232,7 +232,6 @@ sub azure_get_metrics {
                 if (defined($point->{total})) {
                     $results->{$metric_name}->{total} = 0 if (!defined($results->{$metric_name}->{total}));
                     $results->{$metric_name}->{total} += $point->{total};
-                    $results->{$metric_name}->{points}++;
                 }
                 if (defined($point->{count})) {
                     $results->{$metric_name}->{count} = $point->{count};
