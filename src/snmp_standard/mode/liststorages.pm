@@ -207,14 +207,6 @@ sub manage_selection {
         $self->{output}->option_exit();
     }
 
-    if ($self->{option_results}->{oid_filter} ne $self->{option_results}->{oid_display}) {
-       $result = $self->{snmp}->get_table(oid => $oids_hrStorageTable{$self->{option_results}->{oid_display}});
-       foreach my $key ($self->{snmp}->oid_lex_sort(keys %$result)) {
-            next if ($key !~ /\.([0-9]+)$/);
-            $self->{datas}->{$self->{option_results}->{oid_display} . "_" . $1} = $self->{output}->decode($result->{$key});
-       }
-    }
-    
     if (!defined($self->{option_results}->{use_name}) && defined($self->{option_results}->{storage})) {
         # get by ID
         push @{$self->{storage_id_selected}}, $self->{option_results}->{storage}; 
