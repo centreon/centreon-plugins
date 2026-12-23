@@ -1,0 +1,5 @@
+[
+  {"subject":"CN=server1.example.com","PSParentPath":"Microsoft.PowerShell.Security\\Certificate::LocalMachine\\My","thumbprint":"0000000000000000000000000000000000000001","archived":false,"notAfter":"946684800"},
+  {"subject":"CN=server2.example.com","PSParentPath":"Microsoft.PowerShell.Security\\Certificate::LocalMachine\\Root","thumbprint":"0000000000000000000000000000000000000002","archived":false,"notAfter":"946684800"},
+  {"subject":"CN=server3.example.com","PSParentPath":"Microsoft.PowerShell.Security\\Certificate::LocalMachine\\My","thumbprint":"0000000000000000000000000000000000000003","archived":true,"notAfter":"946684800"}
+]

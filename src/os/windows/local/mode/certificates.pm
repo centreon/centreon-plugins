@@ -201,7 +201,7 @@ sub manage_selection {
     #  ...
     #]
 
-    $self->{global} = { total => 0 };
+    $self->{global} = { detected => 0 };
     $self->{certificates} = {};
     my $current_time = time();
     foreach my $cert (@$decoded) {
