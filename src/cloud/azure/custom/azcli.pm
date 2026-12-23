@@ -193,7 +193,8 @@ sub azure_get_metrics_set_cmd {
         "--interval $options{interval} --aggregation '" . join('\' \'', @{$options{aggregations}}) . "' --only-show-errors --output json --resource '$options{resource}' " .
         "--resource-group '$options{resource_group}' --resource-type '$options{resource_type}' --resource-namespace '$options{resource_namespace}'";
     $cmd_options .= " --subscription '$self->{subscription}'" if (defined($self->{subscription}) && $self->{subscription} ne '');
-    $cmd_options .= " --filter '$options{dimension}'" if defined($options{dimension});
+    # Without "--top", Azure only returns the first 10 time series when a filter is set.
+    $cmd_options .= " --filter '$options{dimension}' --top 1000" if defined($options{dimension});
     $cmd_options .= " --namespace '$options{metric_namespace}'" if defined($options{metric_namespace});
     
     return $cmd_options;
