@@ -343,6 +343,33 @@ sub access_result {
     return $result;
 }
 
+# The cache links a storage index to its name. Some SNMP agents renumber the indexes when a storage
+# is mounted or unmounted: compare the cached descriptions with the ones read with the usage values.
+sub is_cache_outdated {
+    my ($self, %options) = @_;
+
+    foreach my $id (@{$self->{storage_id_selected}}) {
+        my $cached = $self->{statefile_cache}->get(name => 'hrstoragedescr_' . $id);
+        # no description available: nothing to compare
+        next if (!defined($cached));
+
+        my $current = $options{result}->{ $oids_hrStorageTable{hrstoragedescr} . '.' . $id };
+        return 1 if (!defined($current) || $self->{output}->decode($current) ne $cached);
+    }
+
+    return 0;
+}
+
+sub load_storages {
+    my ($self, %options) = @_;
+
+    $options{snmp}->load(
+        oids => $options{oids},
+        instances => $self->{storage_id_selected}
+    );
+    return $options{snmp}->get_leef();
+}
+
 sub manage_selection {
     my ($self, %options) = @_;
 
@@ -353,12 +380,14 @@ sub manage_selection {
     my $oid_hrStorageUsed = '.1.3.6.1.2.1.25.2.3.1.6';
     my $oid_hrStorageType = '.1.3.6.1.2.1.25.2.3.1.2';
 
-    $options{snmp}->load(
-        oids => [$oid_hrStorageAllocationUnits, $oid_hrStorageSize, $oid_hrStorageUsed], 
-        instances => $self->{storage_id_selected},
-        nothing_quit => 1
-    );
-    my $result = $options{snmp}->get_leef();
+    my $oids = [
+        $oids_hrStorageTable{hrstoragedescr}, $oid_hrStorageAllocationUnits, $oid_hrStorageSize, $oid_hrStorageUsed
+    ];
+    my $result = $self->load_storages(snmp => $options{snmp}, oids => $oids);
+    if (!$self->{cache_reloaded} && $self->is_cache_outdated(result => $result)) {
+        $self->get_selection(snmp => $options{snmp}, force_reload => 1);
+        $result = $self->load_storages(snmp => $options{snmp}, oids => $oids);
+    }
     my $access_result = $self->access_result(snmp => $options{snmp});
 
     $self->{global}->{count} = 0;
@@ -463,8 +492,11 @@ sub reload_cache {
         $build_relation = 1;
     }
 
+    # always cached: used to check that the indexes are still valid
+    push @{$request}, { oid => $oids_hrStorageTable{hrstoragedescr} } if (!defined($added->{hrstoragedescr}));
+
     my $result = $options{snmp}->get_multiple_table(oids => $request);
-    foreach ((['filter', $self->{option_results}->{oid_filter}], ['display', $self->{option_results}->{oid_display}], ['type', 'hrstoragetype'])) {
+    foreach ((['filter', $self->{option_results}->{oid_filter}], ['display', $self->{option_results}->{oid_display}], ['type', 'hrstoragetype'], ['check', 'hrstoragedescr'])) {
         foreach my $key ($options{snmp}->oid_lex_sort(keys %{$result->{ $oids_hrStorageTable{$$_[1]} }})) {
             next if ($key !~ /\.([0-9]+)$/);
             # get storage index
@@ -522,11 +554,19 @@ sub get_selection {
     my $timestamp_cache = $self->{statefile_cache}->get(name => 'last_timestamp');
     my $oid_display = $self->{statefile_cache}->get(name => 'oid_display');
     my $oid_filter = $self->{statefile_cache}->get(name => 'oid_filter');
-    if ($has_cache_file == 0 ||
-        ($self->{option_results}->{oid_display} !~ /^($oid_display|$oid_filter)$/i || $self->{option_results}->{oid_filter} !~ /^($oid_display|$oid_filter)$/i) ||
-        !defined($timestamp_cache) || ((time() - $timestamp_cache) > (($self->{option_results}->{reload_cache_time}) * 60))) {
-            $self->reload_cache(snmp => $options{snmp});
-            $self->{statefile_cache}->read();
+    $self->{storage_id_selected} = [];
+    $self->{cache_reloaded} = 0;
+    if (
+        $options{force_reload}
+        || $has_cache_file == 0
+        || $self->{option_results}->{oid_display} !~ /^($oid_display|$oid_filter)$/i
+        || $self->{option_results}->{oid_filter} !~ /^($oid_display|$oid_filter)$/i
+        || !defined($timestamp_cache)
+        || (time() - $timestamp_cache) > ($self->{option_results}->{reload_cache_time} * 60)
+    ) {
+        $self->reload_cache(snmp => $options{snmp});
+        $self->{statefile_cache}->read();
+        $self->{cache_reloaded} = 1;
     }
 
     my $all_ids = $self->{statefile_cache}->get(name => 'all_ids');
@@ -656,6 +696,7 @@ Allows to select best path mount point (with --name).
 =item B<--reload-cache-time>
 
 Time in minutes before reloading cache file (default: 180).
+The cache is also reloaded when the storage indexes have changed on the device.
 
 =item B<--oid-filter>
 
