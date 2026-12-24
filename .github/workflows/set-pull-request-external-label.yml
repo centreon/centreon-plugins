@@ -8,7 +8,7 @@ concurrency:
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 5-19 * * 1-5"
+    - cron: "17 * * * 1-5"
 
 jobs:
   set-pull-request-external-label:
@@ -33,9 +33,14 @@ jobs:
                 continue;
               }
               core.info(`adding label ${label} to #${number}`);
-              await github.rest.issues.addLabels({
-                ...context.repo,
-                issue_number: number,
-                labels: [label]
-              });
+              try {
+                await github.rest.issues.addLabels({
+                  ...context.repo,
+                  issue_number: number,
+                  labels: [label]
+                });
+              } catch (e) {
+                // marks the job as failed without stopping the loop
+                core.setFailed(`failed to add label ${label} to #${number}: ${e}`);
+              }
             }
