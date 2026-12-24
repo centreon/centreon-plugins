@@ -226,13 +226,13 @@ sub manage_selection {
     );
 
     my $result = $options{snmp}->map_instance(mapping => $mapping, results => $snmp_result, instance => '0');
-    if ((!defined($self->{option_results}->{'warning-voltage'}) || $self->{option_results}->{'warning-voltage'} eq '') &&
-        (!defined($self->{option_results}->{'critical-voltage'}) || $self->{option_results}->{'critical-voltage'} eq '')
+    if ((!defined($self->{option_results}->{'warning-lines-input-voltage-volt'}) || $self->{option_results}->{'warning-lines-input-voltage-volt'} eq '') &&
+        (!defined($self->{option_results}->{'critical-lines-input-voltage-volt'}) || $self->{option_results}->{'critical-lines-input-voltage-volt'} eq '')
     ) {
         my $th = '';
         $th .= $result->{upsAdvConfigHighTransferVolt} if (defined($result->{upsAdvConfigHighTransferVolt}) && $result->{upsAdvConfigHighTransferVolt} =~ /\d+/);
         $th = $result->{upsAdvConfigLowTransferVolt} . ':' . $th if (defined($result->{upsAdvConfigLowTransferVolt}) && $result->{upsAdvConfigLowTransferVolt} =~ /\d+/);
-        $self->{perfdata}->threshold_validate(label => 'critical-voltage', value => $th) if ($th ne '');
+        $self->{perfdata}->threshold_validate(label => 'critical-lines-input-voltage-volt', value => $th) if ($th ne '');
     }
 
     $self->{global} = {
