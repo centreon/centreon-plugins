@@ -4,15 +4,17 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
+# GitHub blocks pull_request_target on public repositories, and pull_request has a read-only token on forks
 on:
-  pull_request_target:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5-19 * * 1-5"
 
 jobs:
   set-pull-request-external-label:
-    if: |
-      github.event.pull_request.head.repo.fork &&
-      ! contains(github.event.pull_request.labels.*.name, 'external')
     runs-on: ubuntu-26.04
+    permissions:
+      pull-requests: write
 
     steps:
       - name: Set PR external label
@@ -20,13 +22,20 @@ jobs:
         with:
           script: |
             const label = 'external';
-            try {
+            const pullRequests = await github.paginate(github.rest.pulls.list, {
+              ...context.repo,
+              state: 'open',
+              per_page: 100
+            });
+            for (const { number, head, base, labels } of pullRequests) {
+              // head.repo is null when the fork has been deleted
+              if (head.repo?.id === base.repo.id || labels.some(({ name }) => name === label)) {
+                continue;
+              }
+              core.info(`adding label ${label} to #${number}`);
               await github.rest.issues.addLabels({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.issue.number,
+                ...context.repo,
+                issue_number: number,
                 labels: [label]
               });
-            } catch (e) {
-              core.warning(`failed to add label ${label}: ${e}`);
             }
