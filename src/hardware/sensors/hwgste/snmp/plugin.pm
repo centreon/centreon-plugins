@@ -1,5 +1,5 @@
 #
-# Copyright 2024 Centreon (http://www.centreon.com/)
+# Copyright 2026-Present Centreon (http://www.centreon.com/)
 #
 # Centreon is a full-fledged industry-strength solution that meets
 # the needs in IT infrastructure and application monitoring for
@@ -41,7 +41,7 @@ sub new {
 
 __END__
 
-=head1 PLUGIN DESCRITPION
+=head1 PLUGIN DESCRIPTION
 
 Check HWg-STE sensors in SNMP.
 

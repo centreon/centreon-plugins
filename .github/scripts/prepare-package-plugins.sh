@@ -6,6 +6,7 @@ package_distrib="$3"
 
 for PLUGIN in $(jq -r 'to_entries[] | select(.value.build == true) | .key' $plugins_json_file); do
   PACKAGE_PATH=$PLUGIN
+  PLUGIN_KEY=$PLUGIN
 
   if [[ "$PLUGIN" =~ (.+)"=>"(.+) ]]; then
       PACKAGE_PATH=$(echo ${BASH_REMATCH[1]})
@@ -21,10 +22,10 @@ for PLUGIN in $(jq -r 'to_entries[] | select(.value.build == true) | .key' $plug
   echo "::group::Preparing $PLUGIN_NAME_LOWER"
 
   # Process package files
-  pkg_summary=$(jq -r '.pkg_summary' "$PACKAGE_FILE")
-  # More than half the packages still carry the placeholder summary "Centreon Plugin", which says
-  # less than their own name. Keep the previous behaviour for those until they get a real summary.
-  if [[ "${pkg_summary}" == "Centreon Plugin" ]]; then
+  # The summary comes from plugins.json: list-plugins-to-build-and-test.py replaces the placeholder
+  # "Centreon Plugin" with the plugin description, or the package name when there is none.
+  pkg_summary=$(jq -r --arg key "$PLUGIN_KEY" '.[$key].summary // empty' "$plugins_json_file")
+  if [[ -z "${pkg_summary}" ]]; then
     pkg_summary=$(jq -r '.pkg_name' "$PACKAGE_FILE")
   fi
   contents=$(jq -r '.package_files // [] | map("  - src: \"" + .src + "\"\n    dst: \"" + .dst + "\"\n    file_info:\n      mode: " + (.file_mode // "0755")) | join("\n")' "$PACKAGE_FILE")

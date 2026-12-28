@@ -1,6 +1,6 @@
 {
     "pkg_name": "centreon-plugin-Applications-Monitoring-Centreon-Database",
-    "pkg_summary": "Centreon Plugin",
+    "pkg_summary": "Centreon Plugin to monitor Centreon databases",
     "plugin_name": "centreon_centreon_database.pl",
     "files": [
         "centreon/plugins/script_simple.pm",
