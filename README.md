@@ -1,4 +1,4 @@
-# centreon-plugins 
+# centreon-plugins
 
 [![License](https://img.shields.io/badge/License-APACHE2-brightgreen.svg)](https://github.com/centreon/centreon-plugins/blob/master/LICENSE.txt)
 
@@ -10,7 +10,7 @@
 
 ## What are Centreon Plugins
 
-[Centreon plugins](https://github.com/centreon/centreon-plugins/) is a free and open source project to monitor systems. The project can be used with Centreon and all monitoring softwares compatible with Nagios plugins.
+[Centreon plugins](https://github.com/centreon/centreon-plugins/) is a free and open source project to monitor systems. The project can be used with Centreon and all monitoring software compatible with Nagios plugins.
 
 ### Principles
 
@@ -32,7 +32,7 @@ You can monitor many systems:
 * **Cloud**: AWS, Azure, Docker, Office365, Nutanix, Prometheus, etc.
 * **Databases**: Firebird, Informix, MS SQL, MySQL, Oracle, Postgres, Cassandra.
 * **Hardware**: printers (RFC3805), UPS (Powerware, Mge, Standard), Sun Hardware, Cisco UCS, SensorIP, HP Proliant, HP Bladechassis, Dell Openmanage, Dell CMC, Raritan, etc.
-* **Network**: Aruba, Brocade, Bluecoat, Brocade, Checkpoint, Cisco AP/IronPort/ASA/Standard, Extreme, Fortigate, H3C, Hirschmann, HP Procurve, F5 BIG-IP, Juniper, PaloAlto, Redback, Riverbed, Ruggedcom, Stonesoft, etc.
+* **Network**: Aruba, Bluecoat, Brocade, Checkpoint, Cisco AP/IronPort/ASA/Standard, Extreme, Fortigate, H3C, Hirschmann, HP Procurve, F5 BIG-IP, Juniper, PaloAlto, Redback, Riverbed, Ruggedcom, Stonesoft, etc.
 * **Operating systems**: Linux (SNMP, NRPE), Freebsd (SNMP), AIX (SNMP), Solaris (SNMP), etc.
 * **Storage**: EMC Clariion, Netapp, Nimble, HP MSA p2000, Dell EqualLogic, Qnap, Panzura, Synology, etc.
 
@@ -48,7 +48,7 @@ We'll use a basic example to show you how to monitor a system. I have finished t
 First, I need to find the plugin to use in the list:
 
 ```bash
-perl centreon_plugins.pl --list-plugin | grep -i linux | grep 'PLUGIN'
+perl src/centreon_plugins.pl --list-plugin | grep -i linux | grep 'PLUGIN'
 ```
 
 It will return:
@@ -58,16 +58,16 @@ PLUGIN: os::linux::local::plugin
 PLUGIN: os::linux::snmp::plugin
 ```
 
-It seems that 'os::linux::snmp::plugin' is the good one. So I verify with the option ``--help`` to be sure:
+It seems that 'os::linux::snmp::plugin' is the right one. So I verify with the option ``--help`` to be sure:
 
-    $ perl centreon_plugins.pl --plugin=os::linux::snmp::plugin --help
+    $ perl src/centreon_plugins.pl --plugin=os::linux::snmp::plugin --help
     ...
     Plugin Description:
       Check Linux operating systems in SNMP.
 
-It's exactly what I need. Now I'll add the option ``--list-mode`` to know what can I do with it:
+It's exactly what I need. Now I'll add the option ``--list-mode`` to know what I can do with it:
 
-    $ perl centreon_plugins.pl --plugin=os::linux::snmp::plugin --list-mode
+    $ perl src/centreon_plugins.pl --plugin=os::linux::snmp::plugin --list-mode
     ...
     Modes Available:
      processcount
@@ -91,21 +91,21 @@ It's exactly what I need. Now I'll add the option ``--list-mode`` to know what c
 
 I would like to test the 'load' mode:
 
-    $ perl centreon_plugins.pl --plugin=os::linux::snmp::plugin --mode=load
+    $ perl src/centreon_plugins.pl --plugin=os::linux::snmp::plugin --mode=load
     UNKNOWN: Missing parameter --hostname.
 
 It's not working because some options are missing. I can have a description of the mode and options with the option ``--help``:
 
-    $ perl centreon_plugins.pl --plugin=os::linux::snmp::plugin --mode=load --help
+    $ perl src/centreon_plugins.pl --plugin=os::linux::snmp::plugin --mode=load --help
 
-Eventually, I have to configure some SNMP options:
+Finally, I have to configure some SNMP options:
 
-    $ perl centreon_plugins.pl --plugin=os::linux::snmp::plugin --mode=load --hostname=127.0.0.1 --snmp-version=2c --snmp-community=public
+    $ perl src/centreon_plugins.pl --plugin=os::linux::snmp::plugin --mode=load --hostname=127.0.0.1 --snmp-version=2c --snmp-community=public
     OK: Load average: 0.00, 0.00, 0.00 | 'load1'=0.00;;;0; 'load5'=0.00;;;0; 'load15'=0.00;;;0;
 
-I can set threshold with options ``--warning`` and ``--critical``:
+I can set thresholds with options ``--warning`` and ``--critical``:
 
-    $ perl centreon_plugins.pl --plugin=os::linux::snmp::plugin --mode=load --hostname=127.0.0.1 --snmp-version=2c --snmp-community=public --warning=1,2,3 --critical=2,3,4
+    $ perl src/centreon_plugins.pl --plugin=os::linux::snmp::plugin --mode=load --hostname=127.0.0.1 --snmp-version=2c --snmp-community=public --warning=1,2,3 --critical=2,3,4
     OK: Load average: 0.00, 0.00, 0.00 | 'load1'=0.00;0:1;0:2;0; 'load5'=0.00;0:2;0:3;0; 'load15'=0.00;0:3;0:4;0;
 
 For more information or help, please read ['doc/en/user/guide.rst'](./doc/en/user/guide.rst).
@@ -114,9 +114,14 @@ For more information or help, please read ['doc/en/user/guide.rst'](./doc/en/use
 
 ### Code contributions/pull requests
 
-If you want to contribute by submitting new functionalities, enhancements or bug fixes, first thank you for participating :-)
-Then have a look, if not already done, to our **[development guide](https://github.com/centreon/centreon-plugins/blob/develop/doc/en/developer/guide.md)**.
-Then create a [fork](https://github.com/centreon/centreon-plugins/fork) and a development branch, and once it's done, you may submit a [pull request](https://github.com/centreon/centreon-plugins/pulls) that the corporate development team will examine.
+If you want to contribute new functionalities, enhancements or bug fixes, first thank you for participating :-)
+
+1. Create a [fork](https://github.com/centreon/centreon-plugins/fork) and branch from `develop`.
+2. Read [AGENTS.md](AGENTS.md): branch and commit conventions, hooks, pull request rules. It applies to humans and coding agents alike.
+3. Read [ARCHITECTURE.md](ARCHITECTURE.md) and the layer file of the zone you change; topic guides are in [doc/perl/guide/](doc/perl/guide/README.md) ([new plugin](doc/perl/guide/new-plugin.md) to start one).
+4. Submit a [pull request](https://github.com/centreon/centreon-plugins/pulls) following its template; the development team will review it.
+
+The legacy [development guide](doc/en/developer/guide.md) is still available while it is being replaced. The map of all documentation is [doc/README.md](doc/README.md).
 
 ### Issues/bug reports
 
