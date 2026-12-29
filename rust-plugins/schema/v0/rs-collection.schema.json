@@ -69,7 +69,7 @@
         },
         "labels": {
           "type": "object",
-          "description": "Splits a `Walk` over a table into one named macro per column. Only meaningful with `\"query\": \"Walk\"`.\n\nEach key is the column part of the OID — the walked OID minus its trailing row index — matched as a suffix, so both `\".2\"` and `\"2\"` select column 2. Each value is the label appended to the query name, giving the macro `{<name>.<label>}`.\n\nExample: walking `1.3.6.1.2.1.25.2.3.1` under the name `storage` with `{\".3\": \"description\", \".6\": \"used\"}` yields the vectors `{storage.description}` and `{storage.used}`, aligned row by row.\n\nCannot be overridden from the command line.",
+          "description": "Splits a `Walk` over a table into one named macro per column. Only meaningful with `\"query\": \"Walk\"`.\n\nEach key is the OID of a column relative to the walked OID, which is the table entry: both `\".2\"` and `\"2\"` select column 2. What follows the column in a returned OID is the row index, which may have several numbers (an IP address and a port, for example). Each value is the label appended to the query name, giving the macro `{<name>.<label>}`.\n\nExample: walking `1.3.6.1.2.1.25.2.3.1` under the name `storage` with `{\".3\": \"description\", \".6\": \"used\"}` yields the vectors `{storage.description}` and `{storage.used}`, aligned row by row.\n\nCannot be overridden from the command line.",
           "propertyNames": { "pattern": "^\\.?[0-9]+(\\.[0-9]+)*$" },
           "additionalProperties": {
             "type": "string",
@@ -114,11 +114,12 @@
         },
         "value": {
           "$ref": "#/$defs/expression",
-          "description": "Expression producing the metric value. A scalar expression yields one perfdata; a vector expression (a `Walk` macro, or an arithmetic combination of vectors) yields one perfdata per row.\n\nSyntax: numbers, `+ - * /`, parentheses, macros in braces (`{storage.used}`), and the functions `Average(...)`, `Min(...)` and `Max(...)`, which reduce a vector macro to a scalar.\n\nCan be overridden from the command line with `--value-<suffix>` or `--set compute.metrics[<suffix>].value=...` (`compute.aggregations[<suffix>]` for an aggregation) (see `threshold-suffix`), by an expression of at most 512 characters whose macros are defined.",
+          "description": "Expression producing the metric value. A scalar expression yields one perfdata; a vector expression (a `Walk` macro, or an arithmetic combination of vectors) yields one perfdata per row.\n\nSyntax: numbers, `+ - * /`, parentheses, macros in braces (`{storage.used}`), and the functions `Average(...)`, `Min(...)` and `Max(...)`, which reduce a vector macro to a scalar.\n\n`Delta({macro})` and `Rate({macro})` give, for each instance of a value collected from the device, its difference with the previous execution, as is or per second. The previous values are kept in a cache file (see the `--cache-dir` and `--cache-suffix` options). A Counter32 that decreased has wrapped; any other value that decreased was reset, and its delta is its current value. The first execution reports UNKNOWN, and an instance without a previous value has no perfdata until the next execution. To aggregate rates, compute them in a metric and reference it: `Average({metrics.<name>})`.\n\nCan be overridden from the command line with `--value-<suffix>` or `--set compute.metrics[<suffix>].value=...` (`compute.aggregations[<suffix>]` for an aggregation) (see `threshold-suffix`), by an expression of at most 512 characters whose macros are defined.",
           "examples": [
             "{storage.used} * {storage.allocation_units}",
             "100 * {storage.used} / {storage.size}",
-            "Average({metrics.cpu.utilization.percentage})"
+            "Average({metrics.cpu.utilization.percentage})",
+            "Rate({ifHCInOctets}) * 8"
           ]
         },
         "prefix": {
@@ -168,7 +169,7 @@
     },
     "expression": {
       "type": "string",
-      "description": "Arithmetic expression over collected macros: numbers, `+ - * /`, parentheses, `{macro}` references and the `Average()`, `Min()`, `Max()` functions.",
+      "description": "Arithmetic expression over collected macros: numbers, `+ - * /`, parentheses, `{macro}` references and the `Average()`, `Min()`, `Max()`, `Delta()` and `Rate()` functions.",
       "minLength": 1
     },
     "threshold": {
